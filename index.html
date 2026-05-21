@@ -1,0 +1,896 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Stockholm Marathon 2026 – Bana, Stationer & Pace</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<style>
+  :root {
+    --red: #e63946; --red-dark: #c1121f; --blue: #1d6fb8;
+    --dark: #1a1a1a; --gray: #6b7280; --bg: #f5f5f0;
+    --panel: #ffffff; --border: #e5e5e0; --green: #16a34a;
+    --pin: #f59e0b; --pin-dark: #b45309;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; font-family: -apple-system, BlinkMacSystemFont, "Inter", "Helvetica Neue", sans-serif; background: var(--bg); color: var(--dark); }
+  .app { display: flex; height: 100vh; overflow: hidden; }
+
+  /* Sidebar */
+  .sidebar { width: 380px; background: var(--panel); border-right: 1px solid var(--border); display: flex; flex-direction: column; overflow: hidden; flex-shrink: 0; }
+  .header { padding: 18px 22px 14px; border-bottom: 1px solid var(--border); background: var(--dark); color: white; }
+  .header h1 { font-size: 17px; font-weight: 700; letter-spacing: -0.01em; }
+  .header .subtitle { font-size: 11px; color: #aaa; margin-top: 3px; text-transform: uppercase; letter-spacing: 0.08em; }
+
+  /* Pace panel */
+  .pace-panel { padding: 12px 22px 14px; background: var(--dark); color: white; border-bottom: 2px solid #333; }
+  .pace-label { font-size: 10px; color: #aaa; text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 6px; }
+  .pace-input-wrap { display: flex; gap: 6px; align-items: center; }
+  .pace-input { background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15); color: white; padding: 7px 10px; border-radius: 4px; width: 48px; font-size: 14px; font-weight: 600; text-align: center; font-family: inherit; }
+  .pace-input:focus { outline: none; border-color: var(--red); }
+  .pace-sep { color: #777; font-weight: 600; font-size: 14px; }
+  .pace-derived { font-size: 11px; color: #aaa; margin-left: 2px; }
+  .pace-derived strong { color: white; }
+  .start-time-wrap { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+  .start-time-wrap label { font-size: 10px; color: #aaa; text-transform: uppercase; letter-spacing: 0.06em; }
+  .start-time-wrap input { background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.15); color: white; padding: 5px 8px; border-radius: 4px; font-size: 12px; font-family: inherit; }
+
+  /* Tabs */
+  .tabs { display: flex; border-bottom: 1px solid var(--border); flex-shrink: 0; }
+  .tab { flex: 1; padding: 10px 6px; background: none; border: none; font-size: 11px; font-weight: 600; color: var(--gray); cursor: pointer; border-bottom: 2px solid transparent; transition: all 0.15s; font-family: inherit; text-transform: uppercase; letter-spacing: 0.04em; }
+  .tab:hover { color: var(--dark); background: #fafaf8; }
+  .tab.active { color: var(--dark); border-bottom-color: var(--red); }
+  .tab .count { display: inline-block; background: #eee; color: var(--dark); padding: 1px 6px; border-radius: 8px; font-size: 10px; margin-left: 3px; font-weight: 700; }
+  .tab.active .count { background: var(--red); color: white; }
+  .tab.pin-tab.active .count { background: var(--pin); color: white; }
+
+  /* List */
+  .list-wrap { flex: 1; overflow-y: auto; }
+  .list { padding: 4px 0; }
+  .station { display: flex; gap: 11px; padding: 11px 22px; border-bottom: 1px solid #f4f4f0; cursor: pointer; transition: background 0.12s; align-items: center; }
+  .station:hover { background: #fafaf6; }
+  .station.active { background: #fff5f5; border-left: 3px solid var(--red); padding-left: 19px; }
+  .station .km-badge { flex-shrink: 0; width: 50px; text-align: center; }
+  .station .km-badge .km { font-size: 14px; font-weight: 700; color: var(--dark); line-height: 1; }
+  .station .km-badge .km-unit { font-size: 9px; color: var(--gray); text-transform: uppercase; margin-top: 2px; letter-spacing: 0.05em; }
+  .station .km-badge .km-time { font-size: 10px; color: var(--red); font-weight: 600; margin-top: 3px; font-variant-numeric: tabular-nums; }
+  .station .icon-wrap { flex-shrink: 0; width: 34px; height: 34px; border-radius: 50%; display: flex; align-items: center; justify-content: center; color: white; font-size: 17px; }
+  .icon-wrap.hydration { background: var(--blue); }
+  .icon-wrap.hydration-sport { background: linear-gradient(135deg, var(--blue) 0%, #ff8c00 100%); }
+  .icon-wrap.energy { background: var(--red); }
+  .station .info { flex: 1; min-width: 0; }
+  .station .name { font-size: 13px; font-weight: 600; color: var(--dark); margin-bottom: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .station .desc { font-size: 11px; color: var(--gray); }
+  .sport-tag { display: inline-block; background: #fff4e6; color: #c2410c; padding: 1px 5px; border-radius: 3px; font-size: 9px; font-weight: 600; margin-left: 4px; text-transform: uppercase; }
+
+  /* Pin list */
+  .pin-list-item { padding: 12px 22px; border-bottom: 1px solid #f4f4f0; cursor: pointer; transition: background 0.12s; }
+  .pin-list-item:hover { background: #fffbf0; }
+  .pin-list-item.active { background: #fffbf0; border-left: 3px solid var(--pin); padding-left: 19px; }
+  .pin-list-header { display: flex; align-items: flex-start; gap: 10px; }
+  .pin-icon-wrap { flex-shrink: 0; width: 28px; height: 28px; background: var(--pin); border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 14px; color: white; margin-top: 1px; }
+  .pin-meta { flex: 1; min-width: 0; }
+  .pin-title-row { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; }
+  .pin-title { font-size: 13px; font-weight: 600; color: var(--dark); }
+  .pin-author { font-size: 10px; color: var(--gray); }
+  .pin-comment { font-size: 12px; color: #555; margin-top: 3px; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pin-replies-count { font-size: 10px; color: var(--gray); margin-top: 4px; }
+  .pin-delete-btn { background: none; border: none; color: #ccc; cursor: pointer; font-size: 14px; padding: 2px 4px; border-radius: 3px; flex-shrink: 0; }
+  .pin-delete-btn:hover { color: var(--red); background: #fff0f0; }
+
+  /* Pins empty state */
+  .pins-empty { padding: 32px 22px; text-align: center; color: var(--gray); }
+  .pins-empty .big-icon { font-size: 36px; margin-bottom: 10px; }
+  .pins-empty p { font-size: 13px; line-height: 1.5; }
+  .pins-empty strong { color: var(--dark); }
+
+  /* Share bar */
+  .share-bar { padding: 10px 22px; border-top: 1px solid var(--border); background: #fafaf6; display: flex; gap: 8px; align-items: center; flex-shrink: 0; }
+  .share-btn { flex: 1; background: var(--dark); color: white; border: none; padding: 9px 14px; border-radius: 6px; font-size: 12px; font-weight: 600; cursor: pointer; font-family: inherit; transition: background 0.15s; display: flex; align-items: center; justify-content: center; gap: 6px; }
+  .share-btn:hover { background: #333; }
+  .share-btn.copied { background: var(--green); }
+  .clear-pins-btn { background: none; border: 1px solid var(--border); color: var(--gray); padding: 9px 12px; border-radius: 6px; font-size: 11px; font-weight: 600; cursor: pointer; font-family: inherit; white-space: nowrap; }
+  .clear-pins-btn:hover { border-color: var(--red); color: var(--red); }
+
+  /* Right pane */
+  .right-pane { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  .map-wrap { flex: 1; position: relative; min-height: 0; }
+  #map { width: 100%; height: 100%; background: #e8e8e0; }
+  #map.pin-mode { cursor: crosshair !important; }
+  #map.pin-mode .leaflet-interactive { cursor: crosshair !important; }
+
+  /* Pin mode banner */
+  .pin-mode-banner {
+    position: absolute; top: 16px; left: 50%; transform: translateX(-50%);
+    background: var(--pin); color: white; padding: 9px 18px; border-radius: 20px;
+    font-size: 13px; font-weight: 600; z-index: 1500; pointer-events: none;
+    box-shadow: 0 3px 12px rgba(245,158,11,0.4);
+    display: none; white-space: nowrap;
+  }
+  .pin-mode-banner.show { display: block; }
+
+  /* Add pin FAB */
+  .add-pin-fab {
+    position: absolute; bottom: 24px; left: 50%; transform: translateX(-50%);
+    background: var(--pin); color: white; border: none; padding: 11px 22px;
+    border-radius: 24px; font-size: 13px; font-weight: 700; cursor: pointer;
+    z-index: 1200; box-shadow: 0 4px 14px rgba(245,158,11,0.45);
+    font-family: inherit; display: flex; align-items: center; gap: 7px;
+    transition: all 0.15s;
+  }
+  .add-pin-fab:hover { background: var(--pin-dark); transform: translateX(-50%) translateY(-1px); }
+  .add-pin-fab.active { background: #555; box-shadow: none; }
+
+  /* Hover tooltip */
+  .hover-tooltip { position: absolute; background: rgba(26,26,26,0.96); color: white; padding: 8px 12px; border-radius: 6px; font-size: 12px; pointer-events: none; z-index: 1500; box-shadow: 0 4px 12px rgba(0,0,0,0.3); white-space: nowrap; transform: translate(-50%, calc(-100% - 18px)); display: none; }
+  .hover-tooltip::after { content: ''; position: absolute; bottom: -5px; left: 50%; transform: translateX(-50%); border: 5px solid transparent; border-top-color: rgba(26,26,26,0.96); border-bottom: none; }
+  .hover-tooltip .row { display: flex; align-items: center; gap: 6px; margin: 2px 0; }
+  .hover-tooltip .row .lbl { color: #999; font-size: 10px; text-transform: uppercase; letter-spacing: 0.04em; min-width: 56px; }
+  .hover-tooltip .row .val { color: white; font-weight: 600; font-size: 13px; font-variant-numeric: tabular-nums; }
+
+  /* Map markers */
+  .marker-pin { width: 28px; height: 28px; border-radius: 50%; border: 3px solid white; box-shadow: 0 2px 6px rgba(0,0,0,0.3); display: flex; align-items: center; justify-content: center; color: white; font-size: 14px; font-weight: 700; }
+  .marker-pin.hydration { background: var(--blue); }
+  .marker-pin.hydration-sport { background: linear-gradient(135deg, var(--blue) 0%, #ff8c00 100%); }
+  .marker-pin.energy { background: var(--red); }
+  .marker-pin.km { background: var(--dark); font-size: 10px; width: 24px; height: 24px; }
+  .marker-pin.start-finish { background: var(--green); width: 32px; height: 32px; font-size: 11px; }
+  .hover-cursor { width: 14px; height: 14px; border-radius: 50%; background: white; border: 3px solid var(--red); box-shadow: 0 0 0 2px rgba(230,57,70,0.25), 0 2px 8px rgba(0,0,0,0.3); pointer-events: none; }
+  .dir-arrow { width: 22px; height: 22px; display: flex; align-items: center; justify-content: center; }
+
+  /* Drop pin marker */
+  .drop-pin-marker { display: flex; flex-direction: column; align-items: center; }
+  .drop-pin-marker .pin-head { width: 28px; height: 28px; background: var(--pin); border-radius: 50% 50% 50% 0; transform: rotate(-45deg); border: 3px solid white; box-shadow: 0 2px 8px rgba(0,0,0,0.3); display: flex; align-items: center; justify-content: center; }
+  .drop-pin-marker .pin-head span { transform: rotate(45deg); font-size: 13px; }
+
+  /* Legend */
+  .legend { position: absolute; bottom: 16px; right: 16px; background: white; padding: 11px 13px; border-radius: 8px; box-shadow: 0 2px 12px rgba(0,0,0,0.15); font-size: 11px; z-index: 1000; min-width: 190px; }
+  .legend-title { font-weight: 700; font-size: 10px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--gray); margin-bottom: 7px; }
+  .legend-item { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; }
+  .legend-item:last-child { margin-bottom: 0; }
+  .legend-dot { width: 13px; height: 13px; border-radius: 50%; border: 2px solid white; box-shadow: 0 1px 3px rgba(0,0,0,0.2); flex-shrink: 0; }
+  .legend-dot.water { background: var(--blue); }
+  .legend-dot.sport { background: linear-gradient(135deg, var(--blue) 0%, #ff8c00 100%); }
+  .legend-dot.energy { background: var(--red); }
+  .legend-dot.start { background: var(--green); }
+  .legend-dot.pin { background: var(--pin); }
+  .legend-arrow { width: 13px; height: 13px; flex-shrink: 0; }
+
+  /* Profile */
+  .profile-wrap { height: 160px; background: var(--panel); border-top: 1px solid var(--border); position: relative; flex-shrink: 0; }
+  .profile-header { padding: 6px 14px 4px; display: flex; justify-content: space-between; align-items: center; font-size: 11px; color: var(--gray); text-transform: uppercase; letter-spacing: 0.05em; font-weight: 600; }
+  #profileChart { width: 100%; height: calc(100% - 26px); display: block; cursor: crosshair; }
+
+  /* Popups */
+  .leaflet-popup-content-wrapper { border-radius: 8px; padding: 0; }
+  .leaflet-popup-content { margin: 0; min-width: 220px; max-width: 300px; }
+  .popup { padding: 12px 14px; }
+  .popup .pkm { display: inline-block; background: var(--dark); color: white; padding: 2px 8px; border-radius: 10px; font-size: 11px; font-weight: 700; margin-bottom: 6px; }
+  .popup .pkm.pin { background: var(--pin); }
+  .popup .ptitle { font-weight: 700; font-size: 14px; color: var(--dark); margin-bottom: 4px; }
+  .popup .pdesc { font-size: 13px; color: #444; margin-top: 4px; line-height: 1.4; }
+  .popup .pitem { margin-top: 6px; padding: 6px 8px; background: #fff5f5; border-radius: 4px; font-size: 12px; color: var(--red-dark); font-weight: 600; }
+
+  /* Pin popup */
+  .pin-popup { padding: 14px; min-width: 240px; max-width: 300px; }
+  .pin-popup-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+  .pin-popup-title { font-size: 15px; font-weight: 700; color: var(--dark); }
+  .pin-popup-author { font-size: 11px; color: var(--gray); margin-top: 2px; }
+  .pin-popup-body { font-size: 13px; color: #444; line-height: 1.5; margin-bottom: 10px; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
+  .pin-popup-body:empty { display: none; }
+  .pin-popup-comments { max-height: 200px; overflow-y: auto; margin-bottom: 8px; }
+  .pin-comment-item { padding: 7px 9px; background: #f8f8f5; border-radius: 6px; margin-bottom: 5px; }
+  .pin-comment-item:last-child { margin-bottom: 0; }
+  .pin-comment-author { font-size: 10px; font-weight: 700; color: var(--dark); margin-bottom: 2px; display: flex; justify-content: space-between; align-items: center; }
+  .pin-comment-author .delete-comment { background: none; border: none; color: #ccc; cursor: pointer; font-size: 11px; padding: 0; }
+  .pin-comment-author .delete-comment:hover { color: var(--red); }
+  .pin-comment-text { font-size: 12px; color: #444; line-height: 1.4; }
+  .pin-comment-reactions { margin-top: 4px; display: flex; gap: 4px; flex-wrap: wrap; }
+  .reaction-btn { background: #eee; border: none; border-radius: 10px; padding: 2px 7px; font-size: 12px; cursor: pointer; transition: background 0.12s; display: flex; align-items: center; gap: 3px; }
+  .reaction-btn:hover { background: #ffd86b; }
+  .reaction-btn.mine { background: #fde68a; }
+
+  /* Add comment form */
+  .pin-add-comment { display: flex; flex-direction: column; gap: 6px; }
+  .pin-name-input, .pin-comment-input, .pin-title-input, .pin-body-input {
+    width: 100%; border: 1px solid var(--border); border-radius: 5px; padding: 7px 9px;
+    font-size: 12px; font-family: inherit; color: var(--dark); background: white; resize: none;
+  }
+  .pin-name-input:focus, .pin-comment-input:focus, .pin-title-input:focus, .pin-body-input:focus { outline: none; border-color: var(--pin); }
+  .reaction-picker { display: flex; gap: 4px; flex-wrap: wrap; }
+  .reaction-option { background: none; border: 1px solid var(--border); border-radius: 10px; padding: 3px 8px; font-size: 14px; cursor: pointer; transition: all 0.12s; }
+  .reaction-option:hover, .reaction-option.selected { background: #fde68a; border-color: var(--pin); }
+  .comment-submit-row { display: flex; gap: 6px; align-items: center; }
+  .btn-submit-comment { background: var(--pin); color: white; border: none; padding: 7px 14px; border-radius: 5px; font-size: 12px; font-weight: 600; cursor: pointer; font-family: inherit; }
+  .btn-submit-comment:hover { background: var(--pin-dark); }
+  .btn-submit-comment:disabled { background: #ccc; cursor: not-allowed; }
+  .pin-no-comments { font-size: 12px; color: var(--gray); font-style: italic; margin-bottom: 8px; }
+
+  /* New pin form (inside popup) */
+  .new-pin-form { padding: 14px; min-width: 240px; }
+  .new-pin-form h3 { font-size: 14px; font-weight: 700; margin-bottom: 10px; color: var(--dark); }
+  .form-label { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--gray); margin-bottom: 3px; margin-top: 8px; display: block; }
+  .form-row { display: flex; gap: 6px; margin-top: 10px; }
+  .btn-cancel { flex: 1; background: none; border: 1px solid var(--border); color: var(--gray); padding: 8px; border-radius: 5px; font-size: 12px; font-weight: 600; cursor: pointer; font-family: inherit; }
+  .btn-cancel:hover { border-color: var(--gray); color: var(--dark); }
+  .btn-save-pin { flex: 1; background: var(--pin); color: white; border: none; padding: 8px; border-radius: 5px; font-size: 12px; font-weight: 600; cursor: pointer; font-family: inherit; }
+  .btn-save-pin:hover { background: var(--pin-dark); }
+  .btn-save-pin:disabled { background: #ccc; cursor: not-allowed; }
+
+  /* Mobile */
+  @media (max-width: 768px) {
+    .app { flex-direction: column; }
+    .sidebar { width: 100%; height: 46%; }
+    .right-pane { height: 54%; }
+    .profile-wrap { height: 110px; }
+    .legend { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- SIDEBAR -->
+  <aside class="sidebar">
+    <div class="header">
+      <h1>Stockholm Marathon 2026</h1>
+      <div class="subtitle">Bana · Stationer · Pace · Pins</div>
+    </div>
+
+    <div class="pace-panel">
+      <div class="pace-label">Måltid (h : min)</div>
+      <div class="pace-input-wrap">
+        <input type="number" id="paceH" class="pace-input" value="4" min="2" max="7">
+        <span class="pace-sep">:</span>
+        <input type="number" id="paceM" class="pace-input" value="0" min="0" max="59">
+        <span style="margin-left:8px;"></span>
+        <span class="pace-derived" id="paceDerived"><strong>5:41</strong> /km</span>
+      </div>
+      <div class="start-time-wrap">
+        <label>Starttid:</label>
+        <input type="time" id="startTime" value="09:00">
+      </div>
+    </div>
+
+    <div class="tabs">
+      <button class="tab active" data-filter="all">Alla <span class="count" id="cAll">23</span></button>
+      <button class="tab" data-filter="hydration">Vätska <span class="count">13</span></button>
+      <button class="tab" data-filter="energy">Energi <span class="count">10</span></button>
+      <button class="tab pin-tab" data-filter="pins">Pins <span class="count" id="cPins">0</span></button>
+    </div>
+
+    <div class="list-wrap"><div class="list" id="list"></div></div>
+
+    <div class="share-bar">
+      <button class="share-btn" id="shareBtn">📤 Kopiera delningslänk</button>
+      <button class="clear-pins-btn" id="clearPinsBtn" title="Radera alla pins">🗑 Rensa pins</button>
+    </div>
+  </aside>
+
+  <!-- RIGHT PANE -->
+  <div class="right-pane">
+    <div class="map-wrap" id="mapWrap">
+      <div id="map"></div>
+      <div class="pin-mode-banner" id="pinModeBanner">📍 Klicka på kartan för att lägga till en pin — tryck Esc för att avbryta</div>
+      <button class="add-pin-fab" id="addPinFab">📍 Lägg till pin</button>
+      <div class="hover-tooltip" id="hoverTooltip">
+        <div class="row"><span class="lbl">Avstånd</span><span class="val" id="htDist">–</span></div>
+        <div class="row"><span class="lbl">Kvar</span><span class="val" id="htRem">–</span></div>
+        <div class="row"><span class="lbl">Höjd</span><span class="val" id="htEle">–</span></div>
+        <div class="row"><span class="lbl">Tid</span><span class="val" id="htTime">–</span></div>
+      </div>
+      <div class="legend">
+        <div class="legend-title">Teckenförklaring</div>
+        <div class="legend-item"><span class="legend-dot start"></span>Start / Mål</div>
+        <div class="legend-item"><span class="legend-dot water"></span>Vatten</div>
+        <div class="legend-item"><span class="legend-dot sport"></span>Vatten + sportdryck</div>
+        <div class="legend-item"><span class="legend-dot energy"></span>Energistation</div>
+        <div class="legend-item"><span class="legend-dot pin"></span>Pin / kommentar</div>
+        <div class="legend-item">
+          <svg class="legend-arrow" viewBox="0 0 20 20"><path d="M10 2 L16 14 L10 11 L4 14 Z" fill="#e63946" stroke="white" stroke-width="1"/></svg>
+          Löpriktning
+        </div>
+      </div>
+    </div>
+    <div class="profile-wrap">
+      <div class="profile-header">
+        <span>Höjdprofil</span>
+        <span style="font-size:10px; color:var(--gray);">42,2 km · 1,5–36,2 m</span>
+      </div>
+      <canvas id="profileChart"></canvas>
+    </div>
+  </div>
+</div>
+
+<script>
+// ===== DATA =====
+const ROUTE_DATA = {"route": [[59.345731, 18.082553, 21.2, 0.0], [59.345645, 18.082251, 21.4, 0.02], [59.345589, 18.082052, 21.7, 0.033], [59.345548, 18.081914, 21.8, 0.042], [59.345473, 18.08168, 21.9, 0.057], [59.345401, 18.08147, 21.8, 0.072], [59.345286, 18.081195, 21.8, 0.092], [59.34517, 18.080942, 21.6, 0.111], [59.345056, 18.080712, 21.4, 0.129], [59.344971, 18.080555, 21.3, 0.142], [59.344878, 18.080405, 21.3, 0.156], [59.34478, 18.080244, 21.3, 0.17], [59.344472, 18.079736, 21.6, 0.215], [59.344249, 18.07937, 21.7, 0.247], [59.344153, 18.079213, 21.7, 0.261], [59.344128, 18.07917, 21.7, 0.264], [59.344105, 18.079124, 21.7, 0.268], [59.344083, 18.079067, 21.7, 0.272], [59.34407, 18.079026, 21.7, 0.275], [59.344058, 18.078976, 21.7, 0.278], [59.344049, 18.078925, 21.7, 0.281], [59.344042, 18.078871, 21.7, 0.284], [59.344038, 18.078817, 21.7, 0.287], [59.344037, 18.078762, 21.7, 0.29], [59.344039, 18.078708, 21.7, 0.294], [59.344044, 18.078654, 21.7, 0.297], [59.344051, 18.078601, 21.7, 0.3], [59.344067, 18.078525, 21.8, 0.304], [59.344193, 18.078024, 21.8, 0.336], [59.344369, 18.077321, 21.8, 0.381], [59.344486, 18.076851, 21.9, 0.41], [59.344634, 18.076257, 21.7, 0.448], [59.344736, 18.075848, 21.6, 0.473], [59.344834, 18.075459, 21.6, 0.498], [59.344967, 18.074927, 22.0, 0.532], [59.345091, 18.074429, 22.0, 0.563], [59.345222, 18.073902, 22.2, 0.596], [59.345345, 18.073413, 22.2, 0.627], [59.345453, 18.072979, 22.5, 0.655], [59.34554, 18.072631, 22.5, 0.677], [59.34569, 18.072029, 22.7, 0.715], [59.345813, 18.071539, 22.8, 0.746], [59.345977, 18.070882, 22.9, 0.787], [59.346092, 18.070425, 22.8, 0.816], [59.346179, 18.070079, 22.8, 0.838], [59.346321, 18.0696, 23.0, 0.869], [59.34648, 18.069075, 23.1, 0.904], [59.34661, 18.068648, 23.1, 0.932], [59.346731, 18.068248, 23.3, 0.958], [59.346841, 18.067883, 23.6, 0.982], [59.346921, 18.067621, 23.7, 1.0], [59.347004, 18.067348, 23.7, 1.018], [59.347031, 18.06726, 23.7, 1.024], [59.347033, 18.067249, 23.7, 1.024], [59.347031, 18.067242, 23.7, 1.025], [59.346976, 18.067109, 23.8, 1.034], [59.346871, 18.06686, 23.8, 1.053], [59.346756, 18.066585, 23.6, 1.073], [59.346622, 18.066101, 22.6, 1.104], [59.346447, 18.065416, 21.3, 1.148], [59.346268, 18.064719, 19.5, 1.192], [59.346096, 18.064045, 18.0, 1.235], [59.34576, 18.062735, 15.5, 1.318], [59.345534, 18.06185, 14.3, 1.374], [59.345251, 18.060745, 13.3, 1.444], [59.345165, 18.0604, 13.0, 1.466], [59.345067, 18.060016, 12.9, 1.49], [59.345003, 18.059765, 12.8, 1.506], [59.34489, 18.059326, 12.7, 1.534], [59.344788, 18.058924, 12.6, 1.559], [59.344723, 18.058672, 12.4, 1.575], [59.344607, 18.058219, 12.3, 1.604], [59.344492, 18.057768, 12.1, 1.633], [59.344305, 18.057035, 11.7, 1.679], [59.344188, 18.0566, 11.5, 1.707], [59.344079, 18.056196, 11.3, 1.733], [59.344036, 18.056034, 11.2, 1.743], [59.344022, 18.055983, 11.2, 1.747], [59.344007, 18.055941, 11.2, 1.749], [59.343974, 18.055861, 11.1, 1.755], [59.343961, 18.055844, 11.1, 1.757], [59.343947, 18.055832, 11.1, 1.759], [59.343924, 18.055826, 11.1, 1.761], [59.343909, 18.055829, 11.2, 1.763], [59.343832, 18.055871, 11.2, 1.772], [59.34319, 18.056446, 10.5, 1.85], [59.342695, 18.05689, 10.3, 1.911], [59.341933, 18.057574, 9.4, 2.004], [59.341368, 18.058081, 9.5, 2.073], [59.341119, 18.058304, 8.9, 2.104], [59.340767, 18.05862, 8.4, 2.147], [59.340586, 18.058782, 8.2, 2.169], [59.339953, 18.05935, 8.2, 2.246], [59.339732, 18.059548, 8.3, 2.273], [59.339416, 18.059831, 8.4, 2.312], [59.339147, 18.060073, 8.5, 2.345], [59.338671, 18.060499, 8.7, 2.403], [59.338504, 18.060649, 9.2, 2.423], [59.337803, 18.061278, 9.3, 2.509], [59.337541, 18.061512, 9.4, 2.541], [59.337415, 18.061626, 9.5, 2.556], [59.337236, 18.061786, 9.6, 2.578], [59.33686, 18.062123, 9.9, 2.624], [59.33659, 18.062365, 9.9, 2.657], [59.336392, 18.062543, 10.4, 2.682], [59.336122, 18.062784, 11.9, 2.715], [59.335979, 18.062913, 12.3, 2.732], [59.335758, 18.063111, 12.7, 2.759], [59.335584, 18.063267, 13.0, 2.78], [59.335574, 18.063272, 13.0, 2.782], [59.335563, 18.063272, 12.9, 2.783], [59.335552, 18.063267, 12.9, 2.784], [59.335543, 18.063256, 13.0, 2.785], [59.335536, 18.063241, 12.9, 2.786], [59.335482, 18.063035, 12.8, 2.799], [59.3353, 18.062327, 11.8, 2.844], [59.335214, 18.061996, 11.2, 2.865], [59.335112, 18.061602, 10.7, 2.89], [59.334901, 18.060785, 9.4, 2.942], [59.334722, 18.060092, 8.5, 2.986], [59.334511, 18.059273, 7.5, 3.039], [59.33427, 18.05834, 6.1, 3.098], [59.334177, 18.057979, 5.6, 3.121], [59.333995, 18.057278, 5.1, 3.165], [59.333856, 18.056737, 4.5, 3.2], [59.333847, 18.056693, 4.6, 3.202], [59.333847, 18.056645, 4.6, 3.205], [59.333855, 18.0566, 4.7, 3.208], [59.333869, 18.056565, 4.7, 3.21], [59.333942, 18.056466, 4.7, 3.22], [59.334109, 18.05625, 4.5, 3.242], [59.334279, 18.05603, 4.4, 3.265], [59.334473, 18.055781, 4.2, 3.291], [59.334646, 18.055557, 4.1, 3.314], [59.334659, 18.055539, 4.0, 3.316], [59.33467, 18.055516, 4.1, 3.318], [59.334679, 18.05549, 4.1, 3.319], [59.334685, 18.055458, 4.0, 3.321], [59.334688, 18.055427, 4.0, 3.323], [59.334687, 18.055395, 4.0, 3.325], [59.334684, 18.055364, 4.0, 3.327], [59.334678, 18.055335, 3.9, 3.328], [59.334423, 18.054347, 3.6, 3.391], [59.334368, 18.054141, 3.5, 3.404], [59.334353, 18.054119, 3.4, 3.407], [59.334335, 18.054109, 3.4, 3.409], [59.334319, 18.05411, 3.4, 3.41], [59.334306, 18.054116, 3.4, 3.412], [59.334197, 18.054221, 3.4, 3.425], [59.33393, 18.054481, 3.3, 3.459], [59.333492, 18.054908, 3.7, 3.513], [59.333195, 18.055197, 2.5, 3.55], [59.333007, 18.05538, 3.1, 3.573], [59.332874, 18.055508, 3.6, 3.59], [59.332795, 18.055633, 3.9, 3.601], [59.332685, 18.055809, 3.2, 3.617], [59.332631, 18.055895, 4.1, 3.624], [59.332611, 18.055922, 4.1, 3.627], [59.332305, 18.056301, 4.0, 3.667], [59.332288, 18.056332, 4.0, 3.67], [59.332279, 18.056371, 4.0, 3.672], [59.332276, 18.056393, 4.0, 3.674], [59.332276, 18.05642, 4.0, 3.675], [59.332279, 18.056442, 4.0, 3.677], [59.332383, 18.057171, 3.8, 3.719], [59.332411, 18.057368, 3.9, 3.731], [59.332412, 18.057386, 3.9, 3.732], [59.33241, 18.057405, 3.9, 3.733], [59.332393, 18.057477, 3.9, 3.738], [59.332322, 18.057545, 4.0, 3.746], [59.332198, 18.057664, 4.1, 3.762], [59.332095, 18.057761, 4.2, 3.775], [59.331943, 18.057905, 4.2, 3.793], [59.33164, 18.058194, 4.4, 3.831], [59.331282, 18.058535, 4.5, 3.875], [59.330653, 18.059133, 4.8, 3.953], [59.330432, 18.059347, 4.2, 3.98], [59.330055, 18.059712, 3.1, 4.027], [59.329789, 18.059969, 2.4, 4.06], [59.329443, 18.060304, 2.1, 4.103], [59.329111, 18.060626, 2.0, 4.144], [59.328709, 18.061023, 2.1, 4.194], [59.328668, 18.061061, 2.1, 4.199], [59.328595, 18.06142, 2.2, 4.221], [59.328618, 18.061649, 2.3, 4.234], [59.328629, 18.061759, 2.3, 4.241], [59.328644, 18.061911, 2.4, 4.249], [59.328668, 18.062147, 2.7, 4.263], [59.328678, 18.062251, 2.8, 4.269], [59.328679, 18.062321, 2.8, 4.273], [59.328669, 18.062388, 2.8, 4.277], [59.328657, 18.062425, 2.8, 4.28], [59.32863, 18.062476, 2.9, 4.284], [59.328502, 18.06266, 3.5, 4.301], [59.3282, 18.063076, 4.4, 4.342], [59.328089, 18.063236, 4.8, 4.358], [59.327713, 18.06379, 5.3, 4.41], [59.327321, 18.064364, 5.5, 4.464], [59.327039, 18.06478, 5.3, 4.504], [59.326793, 18.06514, 4.8, 4.538], [59.32667, 18.06532, 4.3, 4.555], [59.326511, 18.065555, 3.8, 4.577], [59.326337, 18.06581, 4.1, 4.601], [59.326132, 18.066111, 4.6, 4.63], [59.325923, 18.066418, 5.1, 4.659], [59.325909, 18.066436, 5.1, 4.661], [59.325893, 18.066448, 5.1, 4.663], [59.325876, 18.066456, 5.1, 4.664], [59.325859, 18.066458, 5.1, 4.666], [59.325842, 18.066454, 5.1, 4.668], [59.325825, 18.066445, 5.1, 4.67], [59.32581, 18.06643, 5.1, 4.672], [59.325732, 18.066345, 4.9, 4.682], [59.325554, 18.066148, 4.9, 4.705], [59.325524, 18.066115, 4.9, 4.709], [59.325507, 18.066103, 4.9, 4.711], [59.325418, 18.066088, 4.9, 4.721], [59.32537, 18.066122, 4.7, 4.726], [59.325267, 18.066201, 3.9, 4.738], [59.325211, 18.066244, 3.8, 4.745], [59.325155, 18.066287, 3.6, 4.752], [59.325069, 18.066353, 3.4, 4.762], [59.32498, 18.066421, 3.3, 4.773], [59.324889, 18.066491, 3.1, 4.784], [59.324788, 18.066561, 3.0, 4.796], [59.324746, 18.066581, 3.0, 4.8], [59.3247, 18.066598, 2.9, 4.806], [59.324641, 18.066615, 2.6, 4.812], [59.324487, 18.066662, 2.5, 4.83], [59.324368, 18.066698, 2.9, 4.843], [59.324236, 18.066737, 2.7, 4.858], [59.324193, 18.066751, 2.7, 4.863], [59.324136, 18.066773, 2.8, 4.869], [59.324016, 18.066898, 2.8, 4.884], [59.323956, 18.066959, 2.8, 4.892], [59.323884, 18.067033, 2.8, 4.901], [59.323828, 18.067094, 2.8, 4.908], [59.32377, 18.067154, 2.7, 4.915], [59.323667, 18.06727, 2.7, 4.928], [59.323593, 18.067364, 2.6, 4.938], [59.323504, 18.067484, 2.5, 4.95], [59.323393, 18.067642, 2.5, 4.965], [59.323255, 18.067858, 2.3, 4.985], [59.323173, 18.068006, 2.1, 4.998], [59.322725, 18.069009, 1.8, 5.073], [59.32265, 18.069217, 1.9, 5.088], [59.322587, 18.069419, 2.0, 5.101], [59.322574, 18.069477, 2.1, 5.105], [59.322563, 18.069538, 2.1, 5.108], [59.322555, 18.0696, 2.1, 5.112], [59.322549, 18.069663, 2.0, 5.116], [59.322547, 18.069727, 2.0, 5.119], [59.322548, 18.069823, 2.0, 5.125], [59.322549, 18.069974, 2.1, 5.133], [59.322554, 18.070369, 2.0, 5.156], [59.322556, 18.070599, 2.0, 5.169], [59.322557, 18.070875, 2.2, 5.184], [59.32255, 18.071018, 2.2, 5.193], [59.322537, 18.071186, 2.4, 5.202], [59.32252, 18.071333, 2.5, 5.211], [59.322492, 18.07147, 2.6, 5.219], [59.322436, 18.071677, 2.7, 5.232], [59.322393, 18.07182, 3.7, 5.242], [59.322318, 18.072061, 3.8, 5.258], [59.322269, 18.072214, 3.7, 5.268], [59.322134, 18.072637, 4.1, 5.296], [59.322096, 18.072802, 4.3, 5.307], [59.32205, 18.073021, 4.3, 5.32], [59.322, 18.073255, 4.1, 5.334], [59.321907, 18.073694, 4.0, 5.361], [59.321872, 18.073946, 3.6, 5.377], [59.322076, 18.074156, 2.7, 5.402], [59.322406, 18.074434, 2.5, 5.443], [59.322822, 18.074737, 2.2, 5.492], [59.323057, 18.07488, 2.3, 5.519], [59.323466, 18.075033, 2.3, 5.566], [59.324149, 18.075285, 2.2, 5.643], [59.324607, 18.075454, 2.5, 5.695], [59.324836, 18.075523, 2.7, 5.72], [59.324961, 18.07552, 2.8, 5.734], [59.325081, 18.075511, 2.8, 5.748], [59.325274, 18.075475, 2.7, 5.769], [59.325485, 18.075437, 2.6, 5.793], [59.325585, 18.07541, 2.6, 5.804], [59.325909, 18.075104, 3.1, 5.844], [59.326286, 18.074734, 3.8, 5.891], [59.32648, 18.074489, 4.4, 5.917], [59.326623, 18.074308, 4.6, 5.935], [59.326846, 18.074027, 4.1, 5.965], [59.327791, 18.072832, 3.7, 6.09], [59.327883, 18.072679, 3.8, 6.103], [59.327891, 18.072652, 3.8, 6.105], [59.327896, 18.072623, 3.8, 6.107], [59.327898, 18.072592, 3.8, 6.109], [59.327896, 18.072528, 4.0, 6.112], [59.327891, 18.072462, 4.1, 6.116], [59.327883, 18.072398, 4.2, 6.12], [59.327872, 18.072336, 4.3, 6.124], [59.327797, 18.071952, 5.1, 6.147], [59.327609, 18.070979, 7.4, 6.206], [59.327606, 18.070955, 7.4, 6.207], [59.327606, 18.070931, 7.5, 6.209], [59.327608, 18.070906, 7.5, 6.21], [59.327614, 18.070884, 7.6, 6.212], [59.327621, 18.070864, 7.6, 6.213], [59.327862, 18.070573, 7.8, 6.244], [59.328398, 18.069942, 8.1, 6.314], [59.328848, 18.069411, 7.9, 6.372], [59.329031, 18.069194, 7.7, 6.396], [59.329049, 18.069177, 7.7, 6.398], [59.329068, 18.069166, 7.7, 6.401], [59.329087, 18.069161, 7.5, 6.403], [59.329104, 18.069164, 7.4, 6.405], [59.32912, 18.069172, 7.4, 6.406], [59.329135, 18.069186, 7.3, 6.408], [59.329145, 18.069199, 7.3, 6.41], [59.329157, 18.06922, 7.2, 6.411], [59.329166, 18.069245, 7.1, 6.413], [59.329173, 18.069272, 7.2, 6.415], [59.329183, 18.069353, 7.0, 6.42], [59.329217, 18.069644, 6.4, 6.437], [59.329267, 18.070066, 5.9, 6.461], [59.329322, 18.070527, 5.1, 6.488], [59.329352, 18.070786, 4.5, 6.503], [59.32941, 18.071276, 3.7, 6.532], [59.329441, 18.071539, 3.9, 6.547], [59.329481, 18.071868, 3.2, 6.566], [59.329543, 18.072371, 2.9, 6.595], [59.329605, 18.072879, 2.7, 6.625], [59.329634, 18.07302, 2.7, 6.634], [59.329694, 18.073175, 2.8, 6.645], [59.329804, 18.073224, 2.7, 6.657], [59.329856, 18.073216, 2.8, 6.663], [59.330149, 18.073073, 3.2, 6.697], [59.330657, 18.072819, 3.7, 6.755], [59.331435, 18.072423, 3.1, 6.844], [59.332016, 18.072141, 2.5, 6.911], [59.332463, 18.071918, 2.6, 6.962], [59.332684, 18.071808, 2.6, 6.988], [59.332783, 18.071879, 2.9, 7.0], [59.332806, 18.071953, 2.9, 7.005], [59.332886, 18.072388, 2.6, 7.031], [59.332905, 18.07254, 2.6, 7.04], [59.332932, 18.073264, 2.2, 7.081], [59.332945, 18.073781, 2.1, 7.111], [59.332966, 18.074669, 2.2, 7.161], [59.332984, 18.075438, 2.8, 7.205], [59.332985, 18.075521, 2.9, 7.209], [59.332981, 18.075608, 2.9, 7.214], [59.332972, 18.075704, 3.0, 7.22], [59.332882, 18.076253, 2.9, 7.253], [59.332748, 18.076816, 2.7, 7.288], [59.332622, 18.077342, 2.5, 7.321], [59.332462, 18.078013, 2.5, 7.363], [59.332272, 18.078805, 2.6, 7.413], [59.332065, 18.079677, 2.6, 7.467], [59.33188, 18.080442, 2.4, 7.515], [59.331783, 18.080863, 2.5, 7.541], [59.331696, 18.081266, 2.6, 7.566], [59.331709, 18.082013, 2.7, 7.609], [59.331738, 18.083184, 2.7, 7.675], [59.331762, 18.084149, 2.6, 7.73], [59.331785, 18.085069, 2.5, 7.782], [59.331798, 18.085617, 2.4, 7.813], [59.331816, 18.086348, 2.4, 7.855], [59.331831, 18.086942, 2.5, 7.888], [59.331846, 18.087569, 2.4, 7.924], [59.331861, 18.088182, 2.6, 7.959], [59.331875, 18.088752, 2.5, 7.991], [59.3319, 18.089744, 2.7, 8.048], [59.331921, 18.090656, 2.9, 8.099], [59.33195, 18.091607, 3.1, 8.153], [59.331981, 18.092571, 3.0, 8.208], [59.33199, 18.09287, 3.0, 8.225], [59.331997, 18.0929, 3.0, 8.227], [59.332007, 18.092922, 3.0, 8.229], [59.332031, 18.092932, 3.1, 8.231], [59.332237, 18.092817, 3.6, 8.255], [59.332494, 18.092676, 4.3, 8.285], [59.33281, 18.092499, 5.2, 8.321], [59.333183, 18.09229, 5.9, 8.365], [59.333474, 18.092128, 6.9, 8.398], [59.33373, 18.091985, 7.3, 8.428], [59.333984, 18.091843, 7.8, 8.457], [59.334299, 18.091667, 8.3, 8.494], [59.334603, 18.091497, 8.9, 8.529], [59.334897, 18.091333, 9.4, 8.563], [59.335204, 18.091162, 9.9, 8.598], [59.335494, 18.091, 10.7, 8.632], [59.33572, 18.090873, 11.1, 8.658], [59.335943, 18.090749, 11.7, 8.684], [59.336123, 18.090648, 12.0, 8.705], [59.336329, 18.090533, 12.5, 8.728], [59.336527, 18.090423, 12.9, 8.751], [59.336714, 18.090318, 13.4, 8.773], [59.336861, 18.090236, 13.7, 8.79], [59.336998, 18.090159, 14.0, 8.806], [59.337032, 18.090141, 14.2, 8.81], [59.337033, 18.090142, 14.2, 8.81], [59.337034, 18.090144, 14.2, 8.81], [59.337131, 18.090392, 14.5, 8.828], [59.337236, 18.090662, 14.5, 8.847], [59.337266, 18.090739, 14.5, 8.852], [59.337295, 18.090803, 14.5, 8.857], [59.337325, 18.090857, 14.5, 8.862], [59.337357, 18.090906, 14.6, 8.866], [59.337392, 18.090952, 14.6, 8.871], [59.337471, 18.091017, 14.5, 8.881], [59.337608, 18.091095, 14.3, 8.896], [59.337765, 18.091177, 13.9, 8.914], [59.3378, 18.091185, 13.9, 8.918], [59.337852, 18.091178, 13.8, 8.924], [59.337894, 18.091157, 13.7, 8.929], [59.337931, 18.091124, 13.7, 8.934], [59.33797, 18.09107, 13.7, 8.939], [59.338097, 18.090826, 13.9, 8.959], [59.338157, 18.090651, 14.0, 8.971], [59.338212, 18.090415, 14.2, 8.985], [59.338245, 18.090165, 14.4, 9.0], [59.338252, 18.090002, 14.5, 9.009], [59.338247, 18.089762, 14.6, 9.023], [59.338239, 18.089666, 14.7, 9.028], [59.338227, 18.089594, 14.7, 9.033], [59.338203, 18.089504, 14.8, 9.039], [59.338099, 18.089141, 15.2, 9.062], [59.338073, 18.089041, 15.2, 9.068], [59.338071, 18.08901, 15.2, 9.07], [59.338074, 18.088977, 15.3, 9.072], [59.338205, 18.088321, 15.4, 9.112], [59.338335, 18.087669, 15.4, 9.152], [59.338527, 18.08671, 15.3, 9.21], [59.338642, 18.086141, 15.3, 9.245], [59.338863, 18.085032, 15.2, 9.312], [59.338959, 18.084582, 15.0, 9.34], [59.339104, 18.08388, 14.7, 9.383], [59.339318, 18.082842, 14.5, 9.447], [59.339487, 18.082021, 14.4, 9.497], [59.339682, 18.081071, 14.2, 9.555], [59.339889, 18.08008, 14.4, 9.616], [59.340098, 18.079081, 14.7, 9.677], [59.340273, 18.078247, 15.2, 9.728], [59.34037, 18.077787, 15.4, 9.756], [59.340599, 18.076694, 15.8, 9.823], [59.340605, 18.076672, 15.8, 9.825], [59.340612, 18.076653, 15.9, 9.826], [59.340621, 18.076637, 15.9, 9.827], [59.340632, 18.076626, 16.0, 9.829], [59.340644, 18.07662, 16.0, 9.83], [59.340656, 18.07662, 16.0, 9.831], [59.340822, 18.076732, 16.2, 9.851], [59.341111, 18.076932, 16.6, 9.885], [59.341445, 18.0772, 17.2, 9.925], [59.34179, 18.077477, 17.8, 9.967], [59.342191, 18.077801, 18.7, 10.015], [59.342648, 18.078167, 19.8, 10.07], [59.343053, 18.078507, 20.7, 10.119], [59.343219, 18.078659, 21.1, 10.139], [59.34337, 18.078796, 21.5, 10.157], [59.343378, 18.078814, 21.6, 10.159], [59.343385, 18.078836, 21.6, 10.16], [59.343389, 18.078859, 21.6, 10.162], [59.34339, 18.078884, 21.6, 10.163], [59.343388, 18.078909, 21.6, 10.165], [59.343385, 18.07893, 21.6, 10.166], [59.343187, 18.079744, 21.5, 10.217], [59.342968, 18.080647, 21.3, 10.274], [59.3428, 18.081339, 21.1, 10.317], [59.342639, 18.081984, 20.6, 10.358], [59.342408, 18.082945, 19.7, 10.418], [59.342256, 18.083573, 19.2, 10.457], [59.342098, 18.08423, 18.5, 10.499], [59.341883, 18.08512, 17.7, 10.555], [59.341715, 18.085817, 17.2, 10.598], [59.341564, 18.086443, 16.9, 10.638], [59.341426, 18.087017, 16.6, 10.673], [59.341361, 18.087284, 16.4, 10.69], [59.341256, 18.08772, 16.3, 10.718], [59.341174, 18.08806, 16.0, 10.739], [59.34109, 18.088408, 15.8, 10.761], [59.340941, 18.089027, 15.4, 10.8], [59.340802, 18.089601, 14.9, 10.836], [59.340684, 18.090092, 14.4, 10.866], [59.34059, 18.090481, 14.3, 10.891], [59.34044, 18.091101, 13.6, 10.93], [59.340303, 18.09167, 13.1, 10.965], [59.340185, 18.092159, 12.6, 10.996], [59.340003, 18.092914, 12.1, 11.043], [59.339893, 18.093368, 11.8, 11.072], [59.339792, 18.093789, 11.4, 11.098], [59.339624, 18.094512, 10.9, 11.143], [59.339519, 18.094963, 10.8, 11.171], [59.339395, 18.095498, 10.6, 11.205], [59.339299, 18.09591, 10.4, 11.23], [59.339122, 18.096675, 9.9, 11.278], [59.33897, 18.097327, 9.8, 11.319], [59.338865, 18.097779, 9.7, 11.347], [59.338739, 18.09832, 9.7, 11.381], [59.338622, 18.098821, 9.7, 11.412], [59.338503, 18.099334, 9.6, 11.444], [59.338447, 18.099574, 9.5, 11.459], [59.338352, 18.099987, 9.4, 11.484], [59.33819, 18.100682, 9.2, 11.528], [59.338094, 18.101094, 9.1, 11.554], [59.337971, 18.101623, 9.2, 11.586], [59.337929, 18.101806, 9.2, 11.598], [59.337872, 18.102051, 9.2, 11.613], [59.337814, 18.102297, 9.2, 11.628], [59.337787, 18.102414, 9.2, 11.636], [59.337778, 18.10245, 9.2, 11.638], [59.337774, 18.102465, 9.2, 11.639], [59.337765, 18.102485, 9.2, 11.641], [59.337756, 18.102503, 9.2, 11.642], [59.33771, 18.102519, 9.2, 11.647], [59.337686, 18.10252, 9.2, 11.65], [59.337652, 18.102512, 9.2, 11.654], [59.337623, 18.102497, 9.2, 11.657], [59.337539, 18.102426, 9.2, 11.667], [59.337331, 18.102256, 9.4, 11.692], [59.337006, 18.101993, 10.0, 11.731], [59.33674, 18.101778, 10.3, 11.763], [59.336479, 18.101567, 10.9, 11.795], [59.33619, 18.101334, 12.2, 11.829], [59.335969, 18.101156, 13.1, 11.856], [59.335734, 18.100967, 14.1, 11.884], [59.335487, 18.100767, 14.6, 11.914], [59.33532, 18.100632, 14.7, 11.934], [59.335247, 18.10058, 14.9, 11.943], [59.335159, 18.100532, 14.9, 11.953], [59.33503, 18.100461, 15.1, 11.968], [59.334849, 18.10036, 15.4, 11.989], [59.334658, 18.100253, 15.3, 12.011], [59.334475, 18.100154, 15.1, 12.032], [59.334279, 18.100042, 14.8, 12.055], [59.334046, 18.099912, 14.4, 12.081], [59.333698, 18.099717, 12.6, 12.122], [59.333456, 18.099578, 10.6, 12.15], [59.333318, 18.099499, 9.8, 12.166], [59.33306, 18.099361, 8.7, 12.195], [59.333048, 18.099361, 8.6, 12.197], [59.333035, 18.099366, 8.5, 12.198], [59.333023, 18.099376, 8.4, 12.2], [59.333014, 18.09939, 8.4, 12.201], [59.333001, 18.099419, 8.4, 12.203], [59.332969, 18.099496, 8.3, 12.209], [59.332778, 18.099963, 7.8, 12.243], [59.332752, 18.099998, 7.7, 12.246], [59.332578, 18.100147, 7.4, 12.268], [59.332457, 18.10025, 7.0, 12.282], [59.332385, 18.100311, 7.0, 12.291], [59.332309, 18.100376, 6.9, 12.3], [59.332222, 18.100451, 6.7, 12.311], [59.332084, 18.100626, 6.1, 12.329], [59.332001, 18.10077, 5.5, 12.341], [59.331947, 18.100902, 5.1, 12.351], [59.331907, 18.101008, 4.7, 12.358], [59.331851, 18.101201, 4.1, 12.371], [59.331804, 18.101443, 3.4, 12.386], [59.331788, 18.101636, 3.1, 12.397], [59.331781, 18.101778, 3.0, 12.405], [59.331774, 18.101993, 2.9, 12.417], [59.331776, 18.102161, 3.0, 12.427], [59.33178, 18.102315, 3.0, 12.435], [59.331798, 18.102514, 3.0, 12.447], [59.331822, 18.102697, 3.2, 12.458], [59.331878, 18.103106, 3.5, 12.482], [59.331884, 18.103135, 3.5, 12.483], [59.332023, 18.103613, 3.2, 12.515], [59.332113, 18.103919, 3.1, 12.535], [59.332166, 18.104101, 3.0, 12.546], [59.332264, 18.104438, 2.6, 12.569], [59.332345, 18.104715, 2.5, 12.587], [59.332423, 18.104982, 2.7, 12.604], [59.332483, 18.105187, 2.7, 12.618], [59.33252, 18.105323, 2.7, 12.626], [59.332562, 18.105493, 2.6, 12.637], [59.332624, 18.105746, 2.7, 12.653], [59.332738, 18.106215, 3.6, 12.682], [59.332809, 18.106507, 4.1, 12.701], [59.332844, 18.106647, 4.3, 12.709], [59.332859, 18.106696, 4.3, 12.713], [59.332877, 18.106742, 4.4, 12.716], [59.332907, 18.106806, 4.4, 12.721], [59.333, 18.107011, 4.6, 12.737], [59.333065, 18.107153, 4.8, 12.747], [59.333127, 18.107288, 4.8, 12.758], [59.333155, 18.107377, 4.9, 12.764], [59.333182, 18.107504, 5.0, 12.771], [59.333194, 18.107594, 4.8, 12.777], [59.333366, 18.109457, 4.8, 12.884], [59.333471, 18.110673, 4.6, 12.954], [59.333495, 18.111106, 4.6, 12.979], [59.333519, 18.111542, 4.4, 13.004], [59.333553, 18.112147, 4.5, 13.038], [59.333566, 18.112392, 4.7, 13.052], [59.333573, 18.112593, 5.0, 13.064], [59.333574, 18.11277, 5.2, 13.074], [59.333573, 18.112934, 5.4, 13.083], [59.333557, 18.113247, 5.4, 13.101], [59.333496, 18.114445, 4.4, 13.169], [59.33342, 18.115915, 4.4, 13.253], [59.333344, 18.117437, 5.2, 13.339], [59.333267, 18.118935, 7.0, 13.425], [59.333212, 18.120002, 8.2, 13.486], [59.333179, 18.120645, 7.5, 13.522], [59.333148, 18.121335, 7.3, 13.562], [59.333144, 18.121756, 7.4, 13.586], [59.333153, 18.122041, 7.4, 13.602], [59.333171, 18.122297, 7.5, 13.616], [59.333197, 18.122566, 8.0, 13.632], [59.333235, 18.122892, 8.8, 13.651], [59.333284, 18.123262, 8.5, 13.673], [59.333326, 18.123546, 8.2, 13.689], [59.333386, 18.12395, 8.1, 13.713], [59.333441, 18.124321, 8.2, 13.735], [59.333501, 18.124732, 8.5, 13.759], [59.333551, 18.125067, 9.0, 13.779], [59.333581, 18.125271, 9.2, 13.791], [59.333596, 18.125403, 9.5, 13.799], [59.333598, 18.125536, 9.7, 13.806], [59.333586, 18.12567, 10.0, 13.814], [59.333558, 18.125822, 10.4, 13.823], [59.333521, 18.125963, 10.7, 13.832], [59.333443, 18.126203, 10.7, 13.848], [59.333325, 18.126566, 10.7, 13.873], [59.333226, 18.126867, 10.6, 13.893], [59.333124, 18.127181, 10.4, 13.914], [59.333009, 18.127533, 10.4, 13.938], [59.332915, 18.127821, 10.4, 13.957], [59.332849, 18.128022, 10.5, 13.971], [59.332768, 18.12827, 10.6, 13.988], [59.332681, 18.128534, 10.6, 14.005], [59.332579, 18.128848, 10.8, 14.027], [59.332493, 18.129112, 11.1, 14.044], [59.332388, 18.129431, 10.8, 14.066], [59.332304, 18.129691, 10.6, 14.083], [59.332219, 18.129945, 10.4, 14.101], [59.332152, 18.130121, 10.2, 14.113], [59.332079, 18.130297, 10.0, 14.126], [59.33199, 18.130489, 9.7, 14.141], [59.33191, 18.13063, 9.5, 14.153], [59.33182, 18.130781, 9.4, 14.166], [59.331739, 18.130919, 9.2, 14.178], [59.331646, 18.131076, 9.2, 14.191], [59.331474, 18.13133, 9.0, 14.215], [59.331278, 18.13162, 8.8, 14.243], [59.33117, 18.131781, 8.6, 14.258], [59.331099, 18.131885, 8.4, 14.267], [59.331011, 18.132016, 8.4, 14.28], [59.330936, 18.132127, 8.3, 14.29], [59.33077, 18.13232, 8.2, 14.312], [59.330615, 18.132444, 8.2, 14.33], [59.330463, 18.132455, 8.2, 14.347], [59.330277, 18.132448, 7.4, 14.368], [59.330157, 18.13244, 6.1, 14.381], [59.330085, 18.132415, 5.3, 14.389], [59.329962, 18.132372, 4.4, 14.403], [59.329876, 18.132341, 4.1, 14.413], [59.329846, 18.132328, 4.0, 14.416], [59.32973, 18.132238, 3.4, 14.43], [59.329574, 18.132117, 3.5, 14.449], [59.329495, 18.132069, 3.6, 14.458], [59.329411, 18.132048, 3.2, 14.468], [59.329362, 18.132046, 3.0, 14.473], [59.329291, 18.132068, 2.7, 14.481], [59.329193, 18.132121, 2.4, 14.492], [59.328956, 18.132258, 2.4, 14.52], [59.328708, 18.1324, 2.3, 14.549], [59.328266, 18.132654, 3.0, 14.6], [59.328077, 18.132763, 3.4, 14.622], [59.327782, 18.132932, 5.0, 14.656], [59.327539, 18.133067, 6.5, 14.684], [59.327323, 18.133166, 7.4, 14.709], [59.327191, 18.133218, 7.8, 14.724], [59.326942, 18.133297, 8.3, 14.752], [59.32645, 18.13346, 10.3, 14.807], [59.32606, 18.13359, 10.9, 14.851], [59.325707, 18.133706, 12.6, 14.891], [59.325381, 18.133814, 14.2, 14.928], [59.325019, 18.133934, 15.3, 14.969], [59.32489, 18.133991, 15.5, 14.983], [59.324579, 18.134173, 14.4, 15.019], [59.324382, 18.13429, 14.2, 15.042], [59.324123, 18.134442, 13.8, 15.072], [59.323946, 18.134546, 12.7, 15.093], [59.323696, 18.134692, 11.2, 15.122], [59.323549, 18.134778, 9.6, 15.139], [59.32346, 18.134831, 8.7, 15.149], [59.323417, 18.134855, 8.6, 15.154], [59.32337, 18.134855, 8.4, 15.16], [59.323334, 18.134818, 8.3, 15.164], [59.323306, 18.134724, 8.2, 15.17], [59.323298, 18.134451, 7.6, 15.186], [59.323283, 18.134015, 6.3, 15.211], [59.323262, 18.133396, 5.8, 15.246], [59.323256, 18.13303, 5.2, 15.267], [59.323262, 18.132889, 5.2, 15.275], [59.3233, 18.132615, 5.1, 15.291], [59.323358, 18.132287, 5.0, 15.31], [59.323403, 18.132034, 5.0, 15.326], [59.323466, 18.131673, 4.9, 15.347], [59.323525, 18.131339, 4.5, 15.367], [59.323545, 18.131197, 4.4, 15.376], [59.323553, 18.131041, 4.1, 15.385], [59.323546, 18.130877, 3.7, 15.394], [59.323536, 18.130626, 3.5, 15.408], [59.323525, 18.130339, 3.4, 15.425], [59.323511, 18.129982, 3.1, 15.445], [59.323492, 18.129426, 3.1, 15.476], [59.32349, 18.129095, 3.2, 15.495], [59.323492, 18.128612, 4.3, 15.523], [59.323494, 18.128235, 6.1, 15.544], [59.323494, 18.12806, 7.0, 15.554], [59.323481, 18.127897, 7.5, 15.563], [59.323451, 18.127751, 7.7, 15.572], [59.323419, 18.127639, 7.6, 15.58], [59.32338, 18.127546, 7.4, 15.586], [59.323299, 18.12737, 6.8, 15.6], [59.32316, 18.127067, 6.3, 15.623], [59.323093, 18.12692, 6.5, 15.634], [59.323062, 18.126844, 6.5, 15.64], [59.323025, 18.126739, 6.4, 15.647], [59.322998, 18.126641, 6.4, 15.653], [59.322969, 18.126529, 6.3, 15.66], [59.322915, 18.126289, 6.1, 15.675], [59.322888, 18.126124, 5.8, 15.685], [59.32287, 18.125953, 5.5, 15.695], [59.322855, 18.12579, 5.3, 15.704], [59.32284, 18.125629, 5.2, 15.714], [59.322831, 18.125493, 5.0, 15.722], [59.322819, 18.125316, 4.8, 15.732], [59.322815, 18.125199, 4.8, 15.738], [59.322817, 18.125052, 4.5, 15.747], [59.322825, 18.124919, 4.3, 15.754], [59.322843, 18.124739, 4.3, 15.765], [59.322864, 18.124537, 4.2, 15.776], [59.322913, 18.124157, 4.5, 15.799], [59.323045, 18.123278, 4.4, 15.851], [59.323204, 18.122267, 5.2, 15.911], [59.32331, 18.12161, 5.8, 15.95], [59.323418, 18.120998, 7.2, 15.986], [59.323491, 18.120592, 7.9, 16.011], [59.323628, 18.119813, 7.9, 16.058], [59.323725, 18.119253, 7.9, 16.091], [59.323826, 18.118671, 8.1, 16.126], [59.323925, 18.118052, 8.6, 16.163], [59.323943, 18.117528, 8.8, 16.193], [59.323933, 18.117307, 8.7, 16.205], [59.323902, 18.116963, 8.7, 16.225], [59.323835, 18.11653, 8.4, 16.251], [59.323757, 18.11607, 8.1, 16.278], [59.32366, 18.115417, 6.7, 16.317], [59.323562, 18.114759, 4.8, 16.356], [59.3235, 18.11434, 4.1, 16.381], [59.323434, 18.113896, 4.0, 16.407], [59.323388, 18.113582, 4.1, 16.425], [59.323367, 18.113447, 4.2, 16.433], [59.32334, 18.113326, 4.3, 16.441], [59.323306, 18.11322, 4.2, 16.448], [59.323242, 18.113102, 3.8, 16.458], [59.323125, 18.112954, 3.1, 16.473], [59.322963, 18.112752, 2.3, 16.495], [59.322898, 18.112617, 2.1, 16.505], [59.322791, 18.11236, 1.9, 16.524], [59.322705, 18.112102, 2.1, 16.542], [59.322644, 18.111785, 2.0, 16.561], [59.322605, 18.111456, 2.2, 16.58], [59.322608, 18.111338, 2.1, 16.587], [59.322614, 18.111254, 2.3, 16.591], [59.322622, 18.111164, 2.3, 16.597], [59.322635, 18.111045, 2.3, 16.604], [59.322649, 18.110971, 2.4, 16.608], [59.322667, 18.110891, 2.4, 16.613], [59.322745, 18.11071, 2.7, 16.626], [59.322821, 18.11059, 3.3, 16.637], [59.322902, 18.110519, 4.0, 16.647], [59.323016, 18.110427, 4.9, 16.661], [59.323144, 18.110327, 5.5, 16.676], [59.323174, 18.110287, 5.7, 16.68], [59.323205, 18.110205, 5.8, 16.686], [59.323222, 18.110135, 5.9, 16.69], [59.323226, 18.110088, 5.9, 16.693], [59.323228, 18.109971, 6.0, 16.7], [59.323213, 18.109713, 6.1, 16.715], [59.32317, 18.10904, 6.3, 16.753], [59.323129, 18.108399, 5.6, 16.79], [59.323092, 18.107807, 5.3, 16.824], [59.323067, 18.107288, 5.6, 16.853], [59.323066, 18.106822, 5.7, 16.88], [59.323067, 18.106377, 5.8, 16.905], [59.323092, 18.105994, 5.5, 16.927], [59.323156, 18.105397, 4.9, 16.961], [59.323206, 18.104931, 5.0, 16.988], [59.32325, 18.104522, 5.2, 17.012], [59.323315, 18.103921, 6.0, 17.047], [59.323355, 18.1036, 6.5, 17.066], [59.323398, 18.10331, 6.8, 17.083], [59.323444, 18.103049, 7.0, 17.098], [59.323566, 18.102361, 7.1, 17.14], [59.32366, 18.101834, 7.1, 17.171], [59.323845, 18.100793, 7.1, 17.234], [59.323922, 18.100357, 7.4, 17.26], [59.323986, 18.099996, 7.4, 17.282], [59.324054, 18.099615, 7.3, 17.305], [59.324159, 18.099026, 6.9, 17.34], [59.324267, 18.098485, 6.2, 17.373], [59.324359, 18.098275, 5.8, 17.389], [59.324493, 18.097967, 5.5, 17.412], [59.324713, 18.097547, 5.2, 17.446], [59.324862, 18.097316, 5.0, 17.467], [59.324956, 18.097208, 4.9, 17.479], [59.325228, 18.096972, 4.5, 17.512], [59.325477, 18.09677, 4.1, 17.542], [59.32597, 18.096384, 3.6, 17.601], [59.326188, 18.096213, 3.6, 17.628], [59.326332, 18.096113, 3.6, 17.645], [59.326434, 18.096066, 3.8, 17.656], [59.326569, 18.096027, 3.9, 17.671], [59.326661, 18.096017, 3.8, 17.682], [59.326802, 18.096027, 4.1, 17.697], [59.32694, 18.096056, 4.2, 17.713], [59.327046, 18.096092, 4.3, 17.725], [59.327227, 18.096155, 4.4, 17.745], [59.327666, 18.096308, 4.5, 17.795], [59.327853, 18.096394, 4.8, 17.816], [59.327927, 18.096402, 4.8, 17.824], [59.327993, 18.096405, 4.9, 17.832], [59.328091, 18.096384, 5.0, 17.843], [59.32816, 18.096359, 5.0, 17.851], [59.328236, 18.096315, 4.9, 17.859], [59.328275, 18.096281, 4.9, 17.864], [59.328326, 18.096227, 4.8, 17.871], [59.328509, 18.096033, 4.7, 17.894], [59.328705, 18.095824, 4.7, 17.919], [59.328984, 18.095527, 4.4, 17.954], [59.329471, 18.095009, 4.2, 18.015], [59.329978, 18.094469, 4.0, 18.08], [59.330089, 18.094349, 3.9, 18.094], [59.330185, 18.094254, 3.9, 18.106], [59.330263, 18.094198, 4.2, 18.115], [59.330349, 18.094152, 4.3, 18.125], [59.330537, 18.094058, 4.4, 18.146], [59.330704, 18.093984, 4.6, 18.165], [59.330796, 18.093944, 4.7, 18.176], [59.330947, 18.09386, 5.3, 18.193], [59.331213, 18.093703, 5.3, 18.224], [59.331379, 18.093607, 5.1, 18.243], [59.331503, 18.09354, 4.3, 18.258], [59.331562, 18.093492, 3.8, 18.265], [59.331617, 18.093427, 3.7, 18.272], [59.331634, 18.093386, 3.7, 18.275], [59.331646, 18.093314, 3.7, 18.279], [59.331644, 18.093131, 3.4, 18.29], [59.331638, 18.092892, 3.1, 18.303], [59.331626, 18.092467, 2.7, 18.327], [59.331609, 18.091851, 2.5, 18.362], [59.331594, 18.091312, 2.3, 18.393], [59.331574, 18.090609, 2.0, 18.433], [59.331563, 18.090212, 2.0, 18.455], [59.331546, 18.089589, 1.9, 18.491], [59.331531, 18.089004, 2.0, 18.524], [59.331515, 18.088472, 2.1, 18.554], [59.331498, 18.087849, 2.2, 18.59], [59.331486, 18.087323, 2.3, 18.62], [59.331473, 18.086775, 2.2, 18.651], [59.331464, 18.086465, 2.2, 18.668], [59.331455, 18.086151, 2.1, 18.686], [59.331442, 18.08569, 2.1, 18.712], [59.331426, 18.085127, 2.2, 18.744], [59.33141, 18.084568, 2.4, 18.776], [59.331403, 18.083679, 2.5, 18.826], [59.331394, 18.082548, 2.5, 18.891], [59.331387, 18.081794, 2.4, 18.933], [59.331419, 18.081382, 2.3, 18.957], [59.331503, 18.081011, 2.5, 18.98], [59.33162, 18.080551, 2.4, 19.009], [59.331746, 18.080053, 2.4, 19.041], [59.331933, 18.079312, 2.3, 19.088], [59.332065, 18.078793, 2.4, 19.121], [59.332194, 18.07828, 2.3, 19.153], [59.332324, 18.077768, 2.2, 19.185], [59.33234, 18.077697, 2.2, 19.19], [59.332353, 18.077624, 2.3, 19.194], [59.332363, 18.07755, 2.3, 19.199], [59.332371, 18.077474, 2.3, 19.203], [59.332376, 18.077397, 2.3, 19.207], [59.332377, 18.077319, 2.1, 19.212], [59.332373, 18.077187, 2.3, 19.219], [59.332369, 18.077138, 2.2, 19.222], [59.332343, 18.076917, 2.1, 19.235], [59.332317, 18.076769, 2.2, 19.244], [59.332213, 18.076499, 2.2, 19.263], [59.332075, 18.076275, 2.2, 19.283], [59.331972, 18.076172, 2.2, 19.296], [59.331847, 18.076102, 2.2, 19.311], [59.331675, 18.076084, 2.2, 19.33], [59.331505, 18.076188, 2.2, 19.35], [59.331307, 18.076517, 2.0, 19.379], [59.331142, 18.076861, 2.1, 19.405], [59.330738, 18.077688, 1.9, 19.47], [59.330348, 18.078449, 1.8, 19.531], [59.33022, 18.078697, 1.6, 19.551], [59.330214, 18.078703, 1.6, 19.552], [59.330206, 18.078705, 1.6, 19.553], [59.330198, 18.078702, 1.5, 19.554], [59.33019, 18.078694, 1.6, 19.555], [59.329938, 18.078301, 2.1, 19.591], [59.329635, 18.07783, 2.8, 19.634], [59.329448, 18.077521, 2.8, 19.661], [59.329202, 18.077145, 2.8, 19.696], [59.32897, 18.076791, 2.7, 19.728], [59.328948, 18.076734, 2.6, 19.733], [59.328944, 18.076665, 2.4, 19.737], [59.329056, 18.076336, 2.0, 19.759], [59.329186, 18.075958, 2.2, 19.785], [59.329382, 18.07539, 2.4, 19.824], [59.32957, 18.074842, 2.3, 19.861], [59.329605, 18.074708, 2.3, 19.87], [59.32962, 18.074619, 2.4, 19.875], [59.329628, 18.074524, 2.4, 19.881], [59.329643, 18.073717, 2.7, 19.927], [59.329614, 18.073559, 2.6, 19.936], [59.329573, 18.073414, 2.5, 19.945], [59.329549, 18.073371, 2.5, 19.949], [59.329505, 18.073352, 2.6, 19.954], [59.329256, 18.073291, 3.0, 19.982], [59.328806, 18.073181, 3.7, 20.032], [59.328406, 18.073082, 3.9, 20.077], [59.328107, 18.073075, 3.7, 20.111], [59.328074, 18.073087, 3.7, 20.114], [59.328042, 18.073104, 3.7, 20.118], [59.328011, 18.073126, 3.8, 20.122], [59.327981, 18.073154, 3.8, 20.126], [59.327811, 18.073334, 3.9, 20.147], [59.326779, 18.074501, 3.8, 20.279], [59.326606, 18.074697, 3.9, 20.302], [59.326462, 18.074861, 3.7, 20.32], [59.326372, 18.074962, 3.6, 20.332], [59.326114, 18.075254, 3.3, 20.365], [59.326052, 18.075324, 3.1, 20.373], [59.325998, 18.075383, 3.1, 20.38], [59.325941, 18.075437, 3.0, 20.387], [59.325884, 18.075486, 2.9, 20.394], [59.325826, 18.07553, 2.9, 20.401], [59.325766, 18.075569, 2.7, 20.408], [59.32557, 18.075628, 2.9, 20.43], [59.325412, 18.075652, 3.0, 20.447], [59.325249, 18.075677, 3.0, 20.466], [59.325088, 18.075701, 3.0, 20.484], [59.324926, 18.075717, 3.1, 20.502], [59.324762, 18.075697, 3.0, 20.52], [59.324599, 18.075631, 2.8, 20.538], [59.324443, 18.075579, 2.7, 20.556], [59.324351, 18.075547, 2.7, 20.566], [59.324261, 18.075517, 2.7, 20.577], [59.324151, 18.075477, 2.6, 20.589], [59.323982, 18.075414, 2.5, 20.608], [59.323811, 18.075352, 2.5, 20.627], [59.323641, 18.075289, 2.6, 20.647], [59.323471, 18.075227, 2.7, 20.666], [59.323303, 18.075165, 2.7, 20.685], [59.323132, 18.0751, 2.7, 20.704], [59.322987, 18.075037, 2.6, 20.721], [59.322786, 18.074919, 2.6, 20.744], [59.322548, 18.074774, 2.6, 20.772], [59.322335, 18.074646, 2.6, 20.797], [59.321611, 18.074195, 5.6, 20.881], [59.321224, 18.073954, 7.4, 20.926], [59.320696, 18.073462, 10.5, 20.991], [59.320411, 18.073196, 12.0, 21.026], [59.320385, 18.073167, 12.2, 21.03], [59.32036, 18.073126, 12.4, 21.033], [59.320342, 18.073082, 12.6, 21.037], [59.320218, 18.072687, 12.9, 21.063], [59.320153, 18.072507, 13.0, 21.075], [59.320146, 18.072499, 13.0, 21.076], [59.320134, 18.072494, 13.1, 21.078], [59.320099, 18.072495, 13.1, 21.082], [59.320008, 18.072504, 13.2, 21.092], [59.319679, 18.07266, 13.3, 21.129], [59.319522, 18.072737, 13.3, 21.147], [59.319373, 18.072811, 13.4, 21.164], [59.319351, 18.072832, 13.6, 21.167], [59.319313, 18.072918, 14.4, 21.174], [59.319237, 18.073229, 14.9, 21.193], [59.319174, 18.073489, 15.4, 21.209], [59.319112, 18.073858, 16.0, 21.232], [59.319068, 18.074211, 16.2, 21.252], [59.319022, 18.074684, 16.9, 21.28], [59.318972, 18.075182, 17.5, 21.308], [59.318903, 18.075882, 18.6, 21.349], [59.318861, 18.076301, 19.4, 21.373], [59.318818, 18.076704, 19.9, 21.396], [59.318786, 18.077008, 20.4, 21.414], [59.31874, 18.077439, 20.9, 21.439], [59.318704, 18.077785, 21.4, 21.459], [59.318668, 18.078085, 21.6, 21.476], [59.318598, 18.0784, 21.9, 21.496], [59.318536, 18.078664, 22.1, 21.513], [59.318493, 18.078844, 22.2, 21.524], [59.318451, 18.079026, 22.4, 21.535], [59.318392, 18.079273, 22.7, 21.551], [59.318315, 18.079604, 23.0, 21.571], [59.318228, 18.079971, 23.3, 21.594], [59.318152, 18.080294, 23.6, 21.614], [59.318087, 18.080572, 23.8, 21.632], [59.318022, 18.080846, 24.1, 21.649], [59.317919, 18.081284, 24.6, 21.676], [59.317807, 18.081757, 25.0, 21.706], [59.317705, 18.082194, 25.3, 21.733], [59.317635, 18.082487, 25.5, 21.751], [59.317618, 18.082541, 25.5, 21.755], [59.317579, 18.08262, 25.5, 21.761], [59.317534, 18.082684, 25.5, 21.767], [59.317478, 18.082733, 25.6, 21.774], [59.317186, 18.082879, 25.7, 21.808], [59.317005, 18.08297, 25.8, 21.829], [59.316779, 18.083083, 25.9, 21.855], [59.31662, 18.083162, 25.9, 21.873], [59.316439, 18.083253, 26.0, 21.894], [59.316039, 18.083453, 25.9, 21.939], [59.315951, 18.083496, 25.8, 21.95], [59.315864, 18.083532, 25.8, 21.959], [59.315619, 18.083633, 25.7, 21.987], [59.31561, 18.083634, 25.7, 21.988], [59.315601, 18.08363, 25.7, 21.989], [59.315592, 18.08362, 25.7, 21.99], [59.315583, 18.083603, 25.7, 21.992], [59.315578, 18.083587, 25.7, 21.993], [59.315491, 18.08299, 25.9, 22.028], [59.31536, 18.082094, 26.2, 22.081], [59.315272, 18.08149, 26.4, 22.117], [59.315149, 18.080645, 26.5, 22.167], [59.315063, 18.080059, 26.6, 22.201], [59.314992, 18.079572, 26.6, 22.23], [59.314937, 18.079199, 26.3, 22.252], [59.314856, 18.078654, 25.9, 22.284], [59.314789, 18.078202, 25.8, 22.311], [59.314621, 18.07707, 25.4, 22.378], [59.314561, 18.076667, 25.3, 22.402], [59.314556, 18.076645, 25.3, 22.403], [59.314548, 18.076626, 25.3, 22.404], [59.314539, 18.076612, 25.2, 22.406], [59.314527, 18.076602, 25.2, 22.407], [59.314515, 18.076597, 25.2, 22.408], [59.314503, 18.076598, 25.2, 22.41], [59.314422, 18.076638, 25.1, 22.419], [59.314141, 18.076776, 25.0, 22.451], [59.313862, 18.076913, 24.8, 22.483], [59.313559, 18.077064, 24.6, 22.518], [59.31341, 18.077138, 24.5, 22.535], [59.313097, 18.077294, 24.4, 22.571], [59.312783, 18.077451, 24.3, 22.607], [59.312628, 18.077528, 24.2, 22.625], [59.312321, 18.077683, 24.0, 22.66], [59.312025, 18.077833, 24.0, 22.694], [59.311851, 18.077923, 23.8, 22.714], [59.311841, 18.077935, 23.8, 22.715], [59.311833, 18.077951, 23.8, 22.717], [59.311827, 18.07797, 23.7, 22.718], [59.311406, 18.081248, 21.9, 22.91], [59.31137, 18.08153, 21.9, 22.926], [59.311367, 18.081534, 21.9, 22.927], [59.311245, 18.081597, 21.6, 22.941], [59.310648, 18.081876, 20.4, 23.009], [59.310538, 18.081926, 20.2, 23.022], [59.310296, 18.082037, 20.0, 23.049], [59.309076, 18.082596, 18.0, 23.189], [59.309065, 18.082596, 18.0, 23.19], [59.309055, 18.082589, 18.0, 23.191], [59.309046, 18.082578, 18.0, 23.192], [59.309039, 18.082563, 18.0, 23.193], [59.308827, 18.081734, 18.6, 23.246], [59.308464, 18.080309, 19.6, 23.336], [59.308455, 18.080283, 19.5, 23.338], [59.308392, 18.08013, 19.6, 23.349], [59.308332, 18.07998, 19.7, 23.36], [59.308299, 18.079818, 19.8, 23.37], [59.308195, 18.079282, 20.3, 23.402], [59.307982, 18.077619, 21.3, 23.5], [59.307891, 18.076916, 21.9, 23.541], [59.3079, 18.076662, 22.1, 23.555], [59.307955, 18.076598, 22.5, 23.563], [59.308261, 18.076422, 22.7, 23.598], [59.308533, 18.076264, 22.1, 23.63], [59.308937, 18.076031, 22.0, 23.676], [59.309352, 18.075791, 22.3, 23.724], [59.309521, 18.075694, 22.5, 23.744], [59.310431, 18.075168, 22.9, 23.85], [59.310719, 18.075001, 22.9, 23.883], [59.311531, 18.074532, 23.2, 23.977], [59.3116, 18.07441, 23.3, 23.988], [59.311574, 18.073995, 23.7, 24.012], [59.311467, 18.072784, 24.1, 24.082], [59.31142, 18.072257, 24.6, 24.112], [59.311411, 18.072132, 23.9, 24.119], [59.311423, 18.072084, 23.6, 24.122], [59.311438, 18.072061, 23.6, 24.124], [59.311513, 18.072011, 23.5, 24.133], [59.311657, 18.071915, 23.4, 24.15], [59.311846, 18.07179, 23.0, 24.172], [59.312342, 18.071461, 22.8, 24.231], [59.312429, 18.071404, 22.7, 24.241], [59.312448, 18.071389, 22.7, 24.243], [59.312533, 18.071314, 22.6, 24.253], [59.312654, 18.071207, 22.4, 24.268], [59.312951, 18.070943, 22.0, 24.304], [59.313035, 18.070869, 21.9, 24.315], [59.313061, 18.070843, 21.8, 24.318], [59.313071, 18.070826, 21.8, 24.319], [59.313078, 18.070806, 21.8, 24.321], [59.313083, 18.070783, 21.7, 24.322], [59.313085, 18.070759, 21.6, 24.324], [59.313084, 18.070734, 21.6, 24.325], [59.313042, 18.070385, 21.7, 24.345], [59.31292, 18.069369, 22.4, 24.405], [59.312897, 18.069171, 22.5, 24.416], [59.312766, 18.068078, 22.6, 24.48], [59.312708, 18.067595, 21.5, 24.508], [59.312524, 18.066056, 20.7, 24.598], [59.312474, 18.06564, 20.9, 24.622], [59.31242, 18.065185, 20.7, 24.648], [59.312347, 18.064578, 20.6, 24.684], [59.312312, 18.06428, 20.5, 24.701], [59.312277, 18.063991, 20.8, 24.718], [59.31219, 18.063268, 21.6, 24.76], [59.312156, 18.062976, 22.0, 24.777], [59.312109, 18.062584, 22.4, 24.8], [59.312043, 18.062036, 23.1, 24.832], [59.311987, 18.061566, 23.6, 24.859], [59.31186, 18.060504, 24.9, 24.921], [59.311823, 18.060198, 25.1, 24.939], [59.311787, 18.059896, 25.2, 24.957], [59.311621, 18.058452, 25.7, 25.041], [59.311619, 18.058429, 25.7, 25.042], [59.311619, 18.058404, 25.7, 25.043], [59.311623, 18.05838, 25.6, 25.045], [59.311629, 18.058358, 25.6, 25.046], [59.311638, 18.058339, 25.5, 25.048], [59.311648, 18.058325, 25.5, 25.049], [59.31166, 18.058315, 25.5, 25.051], [59.312487, 18.057883, 24.7, 25.146], [59.312884, 18.057675, 24.3, 25.192], [59.312991, 18.057619, 24.2, 25.204], [59.313506, 18.05735, 24.5, 25.263], [59.31369, 18.057254, 24.5, 25.284], [59.31422, 18.056977, 24.2, 25.345], [59.314544, 18.056809, 24.2, 25.382], [59.314837, 18.056659, 24.3, 25.416], [59.315491, 18.056325, 23.5, 25.491], [59.316045, 18.056038, 22.0, 25.555], [59.316644, 18.055729, 19.9, 25.624], [59.317335, 18.055372, 18.4, 25.703], [59.31764, 18.055214, 19.3, 25.738], [59.317797, 18.055108, 19.8, 25.757], [59.317816, 18.055094, 19.9, 25.759], [59.317828, 18.05508, 19.9, 25.761], [59.317837, 18.055061, 19.9, 25.762], [59.317848, 18.055027, 20.0, 25.764], [59.317851, 18.055002, 20.0, 25.766], [59.317852, 18.054977, 20.1, 25.767], [59.317847, 18.054912, 20.1, 25.771], [59.317825, 18.054658, 20.4, 25.786], [59.317768, 18.053995, 20.7, 25.824], [59.317686, 18.053049, 21.4, 25.878], [59.317636, 18.052458, 21.9, 25.912], [59.317579, 18.051801, 22.2, 25.95], [59.317535, 18.051285, 22.6, 25.98], [59.317502, 18.050904, 22.8, 26.002], [59.317491, 18.050735, 22.9, 26.011], [59.317504, 18.050679, 23.1, 26.015], [59.317529, 18.050652, 23.4, 26.018], [59.317627, 18.050574, 23.4, 26.03], [59.317848, 18.050398, 24.0, 26.057], [59.318099, 18.050196, 25.2, 26.087], [59.318372, 18.049979, 25.9, 26.119], [59.318561, 18.049829, 26.7, 26.142], [59.318608, 18.049775, 27.0, 26.148], [59.318667, 18.049598, 27.5, 26.16], [59.318692, 18.049499, 27.6, 26.167], [59.31868, 18.049349, 27.9, 26.175], [59.318618, 18.048792, 29.2, 26.208], [59.318555, 18.048218, 30.6, 26.241], [59.318499, 18.047714, 31.8, 26.27], [59.31844, 18.047171, 33.1, 26.302], [59.318384, 18.046667, 34.4, 26.331], [59.318338, 18.046247, 35.4, 26.355], [59.31831, 18.045998, 36.0, 26.37], [59.318271, 18.045648, 36.2, 26.39], [59.318212, 18.045105, 35.5, 26.422], [59.318147, 18.04452, 34.6, 26.456], [59.318072, 18.043841, 33.5, 26.495], [59.318027, 18.043429, 33.0, 26.519], [59.317975, 18.042964, 32.1, 26.546], [59.317926, 18.042519, 31.5, 26.572], [59.317879, 18.042092, 30.9, 26.596], [59.317817, 18.041516, 29.1, 26.63], [59.31777, 18.041088, 27.8, 26.655], [59.317748, 18.040884, 27.2, 26.667], [59.31773, 18.040719, 26.7, 26.676], [59.317711, 18.040544, 26.2, 26.686], [59.317693, 18.040372, 25.7, 26.696], [59.317678, 18.040228, 25.4, 26.705], [59.317679, 18.040205, 25.4, 26.706], [59.317682, 18.040186, 25.4, 26.707], [59.317688, 18.040171, 25.4, 26.708], [59.317696, 18.040159, 25.3, 26.709], [59.317744, 18.040129, 25.4, 26.715], [59.318078, 18.039931, 25.2, 26.754], [59.318436, 18.039717, 24.5, 26.795], [59.318959, 18.039405, 21.8, 26.856], [59.319266, 18.039222, 20.2, 26.892], [59.319301, 18.039202, 20.2, 26.896], [59.319312, 18.039191, 20.2, 26.897], [59.319322, 18.039174, 20.1, 26.899], [59.319327, 18.039152, 20.1, 26.9], [59.319328, 18.039123, 20.1, 26.902], [59.319304, 18.038838, 19.7, 26.918], [59.319247, 18.038169, 19.0, 26.957], [59.319177, 18.037349, 18.7, 27.004], [59.319147, 18.036989, 18.5, 27.024], [59.319113, 18.036594, 18.3, 27.047], [59.319081, 18.036217, 17.7, 27.069], [59.319051, 18.035867, 17.0, 27.089], [59.319019, 18.035484, 16.0, 27.111], [59.318978, 18.035011, 15.2, 27.138], [59.318953, 18.034709, 15.2, 27.156], [59.318928, 18.034419, 15.0, 27.172], [59.318898, 18.034067, 15.0, 27.193], [59.318872, 18.033765, 14.8, 27.21], [59.318851, 18.033521, 14.7, 27.224], [59.318822, 18.033175, 14.5, 27.244], [59.318802, 18.032937, 14.5, 27.257], [59.318776, 18.032633, 14.4, 27.275], [59.318764, 18.032477, 14.6, 27.284], [59.318847, 18.032306, 14.5, 27.297], [59.319003, 18.032217, 14.7, 27.316], [59.31911, 18.032156, 15.2, 27.328], [59.31924, 18.032082, 15.3, 27.343], [59.31935, 18.03202, 15.6, 27.356], [59.319513, 18.031927, 15.9, 27.375], [59.319838, 18.031743, 16.5, 27.412], [59.320244, 18.031512, 17.5, 27.459], [59.320579, 18.031322, 18.2, 27.498], [59.321029, 18.031066, 19.2, 27.55], [59.321266, 18.030931, 19.7, 27.578], [59.321437, 18.030822, 20.1, 27.597], [59.321568, 18.030732, 20.4, 27.613], [59.321699, 18.030625, 20.7, 27.629], [59.321875, 18.030474, 21.4, 27.65], [59.322055, 18.030296, 22.1, 27.673], [59.322222, 18.030121, 22.8, 27.694], [59.322369, 18.029952, 23.6, 27.712], [59.322487, 18.029811, 24.2, 27.728], [59.322677, 18.029583, 25.2, 27.753], [59.322913, 18.029296, 27.0, 27.784], [59.323547, 18.028526, 29.0, 27.866], [59.324182, 18.027752, 30.7, 27.95], [59.324815, 18.026983, 29.2, 28.032], [59.325285, 18.026409, 27.7, 28.094], [59.325481, 18.026171, 26.8, 28.12], [59.325681, 18.025929, 25.9, 28.146], [59.325903, 18.025663, 24.9, 28.175], [59.326135, 18.025384, 23.9, 28.205], [59.326403, 18.02506, 22.6, 28.24], [59.326721, 18.02467, 21.1, 28.282], [59.327059, 18.024263, 19.4, 28.326], [59.327441, 18.023764, 17.9, 28.377], [59.327701, 18.023416, 16.5, 28.412], [59.32792, 18.02312, 14.9, 28.441], [59.32813, 18.022837, 13.2, 28.47], [59.328319, 18.022582, 11.8, 28.495], [59.328445, 18.022413, 10.2, 28.512], [59.328519, 18.022312, 9.4, 28.522], [59.328586, 18.022222, 9.1, 28.531], [59.328656, 18.022124, 8.7, 28.541], [59.32896, 18.02165, 6.8, 28.584], [59.329281, 18.02115, 7.2, 28.63], [59.329523, 18.020774, 7.7, 28.664], [59.329539, 18.020751, 7.8, 28.666], [59.329555, 18.020731, 7.8, 28.668], [59.329572, 18.020712, 7.8, 28.671], [59.32959, 18.020696, 7.8, 28.673], [59.329644, 18.020655, 7.6, 28.679], [59.329718, 18.020597, 7.7, 28.688], [59.329814, 18.020531, 8.0, 28.699], [59.329914, 18.020627, 8.0, 28.712], [59.330157, 18.020968, 7.6, 28.745], [59.330335, 18.021217, 7.1, 28.769], [59.330393, 18.021298, 7.1, 28.777], [59.330473, 18.02141, 6.7, 28.788], [59.330555, 18.02153, 6.3, 28.8], [59.33057, 18.021578, 6.0, 28.803], [59.330576, 18.021638, 6.0, 28.806], [59.330574, 18.021684, 6.0, 28.809], [59.330562, 18.021738, 6.0, 28.812], [59.330427, 18.022183, 5.7, 28.841], [59.330359, 18.022419, 5.5, 28.857], [59.330277, 18.02273, 5.3, 28.877], [59.330156, 18.023178, 5.1, 28.906], [59.330051, 18.023539, 5.0, 28.929], [59.329886, 18.024102, 4.7, 28.966], [59.329731, 18.02463, 4.5, 29.0], [59.329626, 18.024988, 4.4, 29.024], [59.329494, 18.025439, 4.3, 29.053], [59.329322, 18.026026, 4.2, 29.092], [59.329196, 18.026456, 4.0, 29.12], [59.32887, 18.027568, 3.5, 29.193], [59.328711, 18.028115, 3.3, 29.228], [59.328622, 18.028531, 3.1, 29.254], [59.328549, 18.029028, 3.1, 29.283], [59.328421, 18.029999, 3.1, 29.34], [59.32832, 18.030763, 3.3, 29.385], [59.328263, 18.031196, 3.2, 29.41], [59.328222, 18.031516, 3.3, 29.429], [59.328153, 18.03207, 3.2, 29.461], [59.328104, 18.032458, 3.2, 29.484], [59.327884, 18.034056, 3.0, 29.578], [59.327732, 18.035145, 2.9, 29.642], [59.327631, 18.035867, 2.9, 29.684], [59.327493, 18.036841, 2.9, 29.742], [59.327365, 18.03775, 2.9, 29.795], [59.327254, 18.038532, 3.0, 29.841], [59.326928, 18.040821, 2.9, 29.976], [59.326865, 18.04127, 2.8, 30.003], [59.326833, 18.041518, 2.8, 30.017], [59.326829, 18.042135, 3.0, 30.052], [59.326823, 18.042995, 2.8, 30.101], [59.326815, 18.044338, 2.8, 30.177], [59.32681, 18.045179, 2.9, 30.225], [59.326806, 18.045732, 2.6, 30.256], [59.326806, 18.045813, 2.8, 30.261], [59.326817, 18.046287, 3.0, 30.288], [59.326885, 18.049028, 3.0, 30.443], [59.326917, 18.050069, 2.8, 30.502], [59.326955, 18.050502, 2.9, 30.527], [59.327183, 18.052909, 2.7, 30.666], [59.327189, 18.052932, 2.8, 30.668], [59.327197, 18.052952, 2.8, 30.669], [59.327207, 18.052969, 2.8, 30.671], [59.327219, 18.052981, 2.8, 30.672], [59.327234, 18.052989, 2.8, 30.674], [59.327248, 18.052991, 2.8, 30.675], [59.327263, 18.052988, 2.8, 30.677], [59.327712, 18.052871, 3.3, 30.728], [59.327815, 18.052845, 3.2, 30.739], [59.327827, 18.052841, 3.2, 30.74], [59.327838, 18.052831, 3.2, 30.742], [59.327848, 18.052817, 3.2, 30.743], [59.327856, 18.052798, 3.2, 30.745], [59.327862, 18.052776, 3.2, 30.746], [59.327866, 18.052748, 3.2, 30.748], [59.327908, 18.05226, 3.2, 30.776], [59.327941, 18.051876, 3.4, 30.798], [59.327971, 18.051526, 3.6, 30.818], [59.327999, 18.051199, 3.8, 30.837], [59.328025, 18.050937, 4.0, 30.852], [59.328047, 18.050733, 4.2, 30.864], [59.328085, 18.050428, 4.8, 30.881], [59.328126, 18.050104, 5.4, 30.9], [59.328163, 18.049828, 6.0, 30.917], [59.328233, 18.049301, 7.3, 30.948], [59.328424, 18.047866, 9.6, 31.032], [59.328604, 18.046518, 10.3, 31.111], [59.328711, 18.045719, 9.9, 31.158], [59.328808, 18.044993, 9.5, 31.2], [59.328863, 18.044584, 9.3, 31.224], [59.328918, 18.044171, 9.2, 31.248], [59.32897, 18.043782, 9.2, 31.271], [59.329021, 18.043401, 9.1, 31.293], [59.329025, 18.043388, 9.1, 31.294], [59.32903, 18.043373, 9.1, 31.295], [59.329037, 18.04336, 9.1, 31.296], [59.329045, 18.043349, 9.1, 31.297], [59.329054, 18.043341, 9.1, 31.299], [59.329063, 18.043337, 9.1, 31.3], [59.329073, 18.043335, 9.1, 31.301], [59.329082, 18.043337, 9.0, 31.302], [59.329267, 18.043429, 8.7, 31.323], [59.329417, 18.043503, 8.5, 31.34], [59.329552, 18.043571, 8.2, 31.356], [59.329701, 18.043646, 7.9, 31.373], [59.329972, 18.043782, 7.7, 31.404], [59.330178, 18.043885, 7.7, 31.427], [59.330371, 18.043982, 7.9, 31.45], [59.330534, 18.044063, 8.1, 31.468], [59.330689, 18.044141, 8.2, 31.486], [59.330839, 18.044216, 8.0, 31.503], [59.331212, 18.044402, 7.9, 31.546], [59.331632, 18.044613, 8.3, 31.594], [59.332083, 18.044839, 8.7, 31.646], [59.332363, 18.044979, 8.9, 31.678], [59.332603, 18.045099, 9.1, 31.706], [59.332703, 18.045148, 9.3, 31.717], [59.332716, 18.045148, 9.3, 31.719], [59.332729, 18.045143, 9.3, 31.72], [59.332742, 18.045132, 9.5, 31.722], [59.332752, 18.045116, 9.5, 31.723], [59.332761, 18.045097, 9.5, 31.725], [59.332767, 18.045074, 9.5, 31.726], [59.332781, 18.044983, 9.5, 31.732], [59.332853, 18.044485, 10.0, 31.761], [59.33292, 18.044015, 10.5, 31.789], [59.332973, 18.043649, 10.8, 31.81], [59.33303, 18.043255, 11.2, 31.833], [59.33311, 18.042697, 11.6, 31.866], [59.333219, 18.041941, 12.5, 31.911], [59.333319, 18.04125, 13.5, 31.952], [59.333439, 18.040416, 13.9, 32.001], [59.333596, 18.039328, 15.1, 32.065], [59.333789, 18.037986, 16.2, 32.144], [59.333951, 18.036866, 16.5, 32.21], [59.334104, 18.035804, 16.7, 32.272], [59.334213, 18.035047, 17.0, 32.317], [59.334311, 18.034364, 17.1, 32.357], [59.334445, 18.033433, 17.4, 32.412], [59.334534, 18.032818, 17.6, 32.448], [59.334536, 18.032808, 17.6, 32.449], [59.33454, 18.032799, 17.6, 32.45], [59.334543, 18.032791, 17.7, 32.45], [59.334548, 18.032785, 17.7, 32.451], [59.334553, 18.032781, 17.7, 32.452], [59.334558, 18.032778, 17.7, 32.452], [59.334564, 18.032777, 17.7, 32.453], [59.334569, 18.032778, 17.7, 32.453], [59.334681, 18.03284, 17.5, 32.466], [59.33531, 18.033351, 16.0, 32.542], [59.335716, 18.03368, 16.6, 32.591], [59.336279, 18.034134, 16.6, 32.659], [59.336607, 18.034402, 16.9, 32.698], [59.337146, 18.034838, 17.4, 32.763], [59.337653, 18.035248, 17.5, 32.824], [59.338086, 18.035599, 17.2, 32.876], [59.338693, 18.036084, 17.2, 32.949], [59.339117, 18.036423, 16.7, 33.0], [59.339305, 18.036573, 16.3, 33.022], [59.339366, 18.036624, 16.3, 33.03], [59.339381, 18.036645, 16.3, 33.032], [59.339394, 18.036672, 16.4, 33.034], [59.339405, 18.036702, 16.3, 33.036], [59.339413, 18.036736, 16.3, 33.038], [59.339418, 18.036772, 16.3, 33.04], [59.339486, 18.037295, 16.1, 33.071], [59.339552, 18.037591, 15.8, 33.089], [59.339788, 18.038642, 16.0, 33.154], [59.339822, 18.038795, 16.1, 33.164], [59.339821, 18.038805, 16.1, 33.164], [59.339818, 18.038814, 16.1, 33.165], [59.339791, 18.038848, 16.1, 33.168], [59.339651, 18.039017, 15.6, 33.187], [59.339194, 18.039545, 15.0, 33.246], [59.338758, 18.040048, 14.0, 33.302], [59.338332, 18.040539, 13.2, 33.357], [59.33822, 18.040693, 13.1, 33.372], [59.338145, 18.040811, 12.9, 33.383], [59.338031, 18.040998, 12.6, 33.399], [59.33792, 18.041193, 12.3, 33.416], [59.337807, 18.041423, 12.1, 33.434], [59.337715, 18.041626, 11.9, 33.449], [59.337592, 18.041914, 11.6, 33.471], [59.337501, 18.042146, 11.4, 33.487], [59.337389, 18.042456, 11.1, 33.509], [59.337312, 18.042682, 10.8, 33.524], [59.337185, 18.04306, 10.4, 33.55], [59.337117, 18.043337, 10.1, 33.568], [59.337022, 18.04378, 9.7, 33.595], [59.336946, 18.04419, 9.4, 33.619], [59.336813, 18.044899, 8.6, 33.662], [59.336763, 18.045165, 8.5, 33.678], [59.336686, 18.045579, 8.2, 33.703], [59.336484, 18.046657, 7.0, 33.769], [59.336321, 18.047528, 6.4, 33.821], [59.336136, 18.04852, 6.2, 33.881], [59.33606, 18.048908, 6.0, 33.905], [59.335939, 18.04953, 5.8, 33.942], [59.335821, 18.050135, 5.7, 33.979], [59.33576, 18.050424, 5.4, 33.997], [59.335571, 18.051322, 5.0, 34.052], [59.33537, 18.052275, 4.7, 34.11], [59.335239, 18.052897, 4.6, 34.149], [59.335211, 18.053023, 4.6, 34.156], [59.3352, 18.053058, 4.6, 34.159], [59.335185, 18.053093, 4.6, 34.161], [59.335168, 18.053121, 4.6, 34.164], [59.335138, 18.053153, 4.6, 34.168], [59.334915, 18.05338, 4.3, 34.195], [59.334661, 18.05364, 3.8, 34.227], [59.334457, 18.053849, 3.4, 34.253], [59.334269, 18.05404, 3.4, 34.276], [59.334149, 18.054166, 3.5, 34.292], [59.333962, 18.054363, 3.4, 34.315], [59.333632, 18.05471, 2.9, 34.357], [59.333262, 18.0551, 2.6, 34.404], [59.333068, 18.055303, 2.8, 34.428], [59.332929, 18.05545, 3.4, 34.446], [59.332865, 18.05552, 3.7, 34.454], [59.332723, 18.055749, 4.2, 34.474], [59.332654, 18.055859, 4.2, 34.484], [59.332623, 18.055907, 4.1, 34.488], [59.332359, 18.056233, 4.0, 34.523], [59.332296, 18.056315, 4.0, 34.532], [59.332283, 18.05635, 4.0, 34.534], [59.332277, 18.056382, 4.0, 34.536], [59.332276, 18.056408, 4.0, 34.538], [59.332277, 18.056431, 4.0, 34.539], [59.332358, 18.056999, 3.8, 34.572], [59.332409, 18.057359, 3.9, 34.593], [59.332411, 18.057377, 3.9, 34.594], [59.332411, 18.057395, 3.9, 34.596], [59.332409, 18.057414, 3.9, 34.597], [59.332368, 18.057502, 4.0, 34.604], [59.33225, 18.057613, 4.1, 34.618], [59.332146, 18.057713, 4.2, 34.631], [59.332032, 18.057821, 4.2, 34.645], [59.331796, 18.058046, 4.2, 34.674], [59.331421, 18.058403, 4.4, 34.721], [59.331203, 18.058611, 4.6, 34.748], [59.330554, 18.059228, 4.6, 34.828], [59.330224, 18.059548, 3.6, 34.869], [59.329881, 18.05988, 2.6, 34.911], [59.32964, 18.060114, 2.1, 34.941], [59.329235, 18.060505, 2.0, 34.992], [59.328851, 18.060877, 1.9, 35.039], [59.328677, 18.061053, 2.0, 35.061], [59.328664, 18.061071, 2.1, 35.063], [59.328612, 18.06159, 2.2, 35.094], [59.328624, 18.06171, 2.3, 35.101], [59.328634, 18.061816, 2.4, 35.107], [59.328656, 18.062031, 2.5, 35.119], [59.328675, 18.062215, 2.7, 35.13], [59.32868, 18.062286, 2.8, 35.134], [59.328676, 18.062355, 2.8, 35.138], [59.328665, 18.062402, 2.9, 35.141], [59.328644, 18.062452, 2.9, 35.145], [59.328573, 18.062562, 3.1, 35.155], [59.32839, 18.062814, 3.8, 35.18], [59.328128, 18.063176, 4.6, 35.215], [59.328022, 18.063336, 5.0, 35.23], [59.327555, 18.064022, 5.4, 35.295], [59.327152, 18.064613, 5.3, 35.351], [59.326898, 18.064986, 5.1, 35.386], [59.326687, 18.065296, 4.4, 35.416], [59.326557, 18.065487, 3.8, 35.434], [59.326468, 18.065617, 3.8, 35.446], [59.326274, 18.065902, 4.2, 35.473], [59.325986, 18.066325, 4.8, 35.513], [59.325916, 18.066427, 5.1, 35.523], [59.325901, 18.066443, 5.1, 35.525], [59.325884, 18.066453, 5.1, 35.526], [59.325867, 18.066457, 5.1, 35.528], [59.32585, 18.066457, 5.1, 35.53], [59.325833, 18.06645, 5.1, 35.532], [59.325817, 18.066438, 5.1, 35.534], [59.325784, 18.066402, 4.9, 35.538], [59.325578, 18.066175, 4.9, 35.565], [59.325532, 18.066123, 4.9, 35.571], [59.325515, 18.066109, 4.9, 35.573], [59.325437, 18.066086, 4.9, 35.581], [59.325401, 18.066099, 4.8, 35.585], [59.325296, 18.066179, 4.2, 35.598], [59.325241, 18.066221, 3.8, 35.605], [59.325185, 18.066264, 3.7, 35.611], [59.325116, 18.066317, 3.5, 35.619], [59.325024, 18.066387, 3.3, 35.63], [59.324935, 18.066456, 3.2, 35.641], [59.324844, 18.066526, 3.1, 35.652], [59.324771, 18.066571, 3.0, 35.661], [59.324726, 18.06659, 3.0, 35.666], [59.324684, 18.066602, 2.7, 35.67], [59.324581, 18.066633, 2.6, 35.682], [59.324418, 18.066683, 2.9, 35.7], [59.324301, 18.066718, 2.8, 35.713], [59.324193, 18.066751, 2.7, 35.726], [59.324138, 18.066771, 2.7, 35.732], [59.324049, 18.066863, 2.8, 35.743], [59.323996, 18.066918, 2.8, 35.75], [59.323922, 18.066994, 2.9, 35.759], [59.323855, 18.067064, 2.8, 35.767], [59.323799, 18.067125, 2.8, 35.775], [59.323712, 18.067218, 2.7, 35.785], [59.323625, 18.067324, 2.6, 35.797], [59.323544, 18.067429, 2.5, 35.808], [59.323432, 18.067587, 2.5, 35.823], [59.323336, 18.067728, 2.4, 35.836], [59.32321, 18.067934, 2.1, 35.855], [59.322824, 18.06877, 1.7, 35.919], [59.322686, 18.069113, 1.9, 35.943], [59.322621, 18.069299, 2.0, 35.956], [59.32258, 18.069448, 2.1, 35.966], [59.322568, 18.069507, 2.1, 35.969], [59.322558, 18.069569, 2.0, 35.973], [59.322552, 18.069631, 2.0, 35.977], [59.322548, 18.069695, 2.0, 35.98], [59.322547, 18.069759, 2.0, 35.984], [59.322548, 18.069885, 2.1, 35.991], [59.322551, 18.070093, 2.0, 36.003], [59.322555, 18.070482, 2.0, 36.025], [59.322558, 18.070752, 2.0, 36.04], [59.322554, 18.070934, 2.2, 36.051], [59.322544, 18.071097, 2.3, 36.06], [59.322529, 18.071275, 2.4, 36.07], [59.32251, 18.071398, 2.5, 36.077], [59.322467, 18.071578, 2.6, 36.089], [59.32241, 18.071763, 3.2, 36.101], [59.322357, 18.071931, 3.9, 36.112], [59.322293, 18.072139, 3.7, 36.126], [59.322156, 18.072567, 3.9, 36.155], [59.322122, 18.072678, 4.2, 36.162], [59.322066, 18.072942, 4.3, 36.178], [59.322024, 18.07314, 4.3, 36.19], [59.321971, 18.073394, 4.1, 36.206], [59.321872, 18.073875, 3.7, 36.235], [59.321901, 18.074009, 3.5, 36.244], [59.32229, 18.074337, 2.6, 36.291], [59.32244, 18.074459, 2.5, 36.309], [59.322951, 18.074831, 2.3, 36.37], [59.323262, 18.074957, 2.3, 36.405], [59.323808, 18.075159, 2.3, 36.467], [59.324378, 18.07537, 2.4, 36.532], [59.324745, 18.0755, 2.6, 36.573], [59.324887, 18.075524, 2.8, 36.589], [59.325034, 18.075515, 2.8, 36.605], [59.325177, 18.075493, 2.8, 36.621], [59.325379, 18.075456, 2.7, 36.644], [59.325558, 18.075423, 2.5, 36.664], [59.325618, 18.075381, 2.7, 36.671], [59.3262, 18.074827, 3.5, 36.743], [59.326374, 18.074623, 4.0, 36.765], [59.326572, 18.074372, 4.5, 36.792], [59.326716, 18.074191, 4.4, 36.811], [59.32734, 18.073402, 4.1, 36.893], [59.327877, 18.072693, 3.8, 36.965], [59.327887, 18.072666, 3.8, 36.967], [59.327894, 18.072638, 3.8, 36.969], [59.327898, 18.072608, 3.8, 36.971], [59.327898, 18.07256, 3.9, 36.973], [59.327894, 18.072495, 4.0, 36.977], [59.327887, 18.07243, 4.1, 36.981], [59.327877, 18.072367, 4.2, 36.985], [59.327836, 18.072153, 4.7, 36.998], [59.327748, 18.071697, 5.8, 37.025], [59.327607, 18.070968, 7.4, 37.07], [59.327606, 18.070943, 7.5, 37.071], [59.327607, 18.070918, 7.5, 37.072], [59.327611, 18.070895, 7.5, 37.074], [59.327617, 18.070874, 7.6, 37.075], [59.327626, 18.070856, 7.6, 37.077], [59.328222, 18.070149, 7.9, 37.154], [59.328589, 18.06972, 7.9, 37.202], [59.329022, 18.069204, 7.7, 37.258], [59.32904, 18.069185, 7.7, 37.26], [59.329059, 18.069171, 7.7, 37.262], [59.329079, 18.069162, 7.5, 37.265], [59.329096, 18.069162, 7.4, 37.267], [59.329112, 18.069167, 7.4, 37.268], [59.329127, 18.069178, 7.3, 37.27], [59.329142, 18.069194, 7.3, 37.272], [59.329151, 18.069209, 7.3, 37.273], [59.329162, 18.069232, 7.1, 37.275], [59.32917, 18.069258, 7.2, 37.277], [59.329175, 18.069286, 7.1, 37.279], [59.329194, 18.069446, 6.6, 37.288], [59.329243, 18.06986, 6.2, 37.312], [59.329294, 18.070297, 5.5, 37.337], [59.329337, 18.070659, 4.8, 37.358], [59.329382, 18.071038, 4.1, 37.381], [59.329428, 18.071432, 4.2, 37.404], [59.329459, 18.071691, 3.2, 37.419], [59.329505, 18.072068, 3.0, 37.441], [59.329591, 18.072759, 2.7, 37.481], [59.329619, 18.072953, 2.7, 37.492], [59.329644, 18.073064, 2.7, 37.499], [59.329766, 18.073224, 2.8, 37.516], [59.329832, 18.073221, 2.8, 37.523], [59.329891, 18.073202, 2.9, 37.53], [59.330375, 18.07296, 3.5, 37.586], [59.331094, 18.072601, 3.3, 37.668], [59.331718, 18.07229, 2.7, 37.74], [59.332207, 18.072045, 2.4, 37.796], [59.332657, 18.071821, 2.6, 37.847], [59.33274, 18.071812, 2.8, 37.857], [59.332789, 18.071894, 2.9, 37.864], [59.332843, 18.072154, 2.6, 37.88], [59.332898, 18.072468, 2.7, 37.899], [59.332919, 18.072902, 2.4, 37.924], [59.332938, 18.073511, 2.2, 37.958], [59.332955, 18.074197, 2.1, 37.997], [59.332975, 18.075066, 2.4, 38.046], [59.332986, 18.075482, 2.8, 38.07], [59.332984, 18.075561, 2.9, 38.075], [59.332977, 18.075662, 3.0, 38.08], [59.332929, 18.07605, 3.2, 38.103], [59.332813, 18.07654, 2.8, 38.134], [59.332687, 18.077068, 2.5, 38.167], [59.332554, 18.077629, 2.4, 38.202], [59.332359, 18.078443, 2.5, 38.253], [59.332169, 18.079239, 2.6, 38.303], [59.331957, 18.080128, 2.4, 38.358], [59.331825, 18.08068, 2.5, 38.393], [59.331758, 18.080969, 2.4, 38.411], [59.331693, 18.081357, 2.6, 38.434], [59.331723, 18.082581, 2.8, 38.504], [59.331753, 18.083793, 2.7, 38.573], [59.331774, 18.084647, 2.5, 38.621], [59.33179, 18.085284, 2.4, 38.657], [59.331806, 18.085947, 2.4, 38.695], [59.331824, 18.086661, 2.4, 38.735], [59.331838, 18.087252, 2.5, 38.769], [59.331855, 18.087919, 2.5, 38.807], [59.331865, 18.088341, 2.6, 38.831], [59.331887, 18.089242, 2.7, 38.882], [59.331912, 18.090248, 2.8, 38.939], [59.33193, 18.091007, 3.0, 38.982], [59.331967, 18.092125, 3.1, 39.046], [59.331989, 18.092825, 3.0, 39.085], [59.331993, 18.092887, 3.0, 39.089], [59.332, 18.092908, 3.0, 39.09], [59.332019, 18.092931, 3.1, 39.093], [59.332118, 18.092884, 3.3, 39.104], [59.332362, 18.092747, 4.0, 39.133], [59.332649, 18.092589, 4.6, 39.166], [59.333022, 18.09238, 5.6, 39.209], [59.333328, 18.09221, 6.5, 39.244], [59.333632, 18.09204, 7.1, 39.279], [59.333871, 18.091906, 7.5, 39.307], [59.334145, 18.091753, 8.1, 39.339], [59.334458, 18.091578, 8.5, 39.375], [59.334754, 18.091413, 9.2, 39.409], [59.335055, 18.091245, 9.6, 39.444], [59.335356, 18.091077, 10.2, 39.479], [59.335608, 18.090936, 10.8, 39.508], [59.33584, 18.090806, 11.4, 39.535], [59.336041, 18.090694, 11.8, 39.558], [59.336226, 18.09059, 12.3, 39.579], [59.336432, 18.090475, 12.7, 39.603], [59.33662, 18.090371, 13.2, 39.625], [59.336801, 18.090269, 13.6, 39.646], [59.336935, 18.090194, 13.9, 39.661], [59.337031, 18.090141, 14.2, 39.672], [59.337032, 18.090142, 14.2, 39.673], [59.337034, 18.090143, 14.2, 39.673], [59.337035, 18.090145, 14.2, 39.673], [59.337189, 18.090541, 14.5, 39.701], [59.337252, 18.090705, 14.5, 39.713], [59.337278, 18.090767, 14.5, 39.717], [59.337312, 18.090833, 14.5, 39.723], [59.337341, 18.090885, 14.6, 39.727], [59.337373, 18.09093, 14.6, 39.731], [59.337433, 18.090991, 14.6, 39.739], [59.337533, 18.091053, 14.5, 39.751], [59.337683, 18.091138, 14.1, 39.768], [59.337782, 18.091182, 13.9, 39.779], [59.337829, 18.091184, 13.9, 39.785], [59.337874, 18.091168, 13.8, 39.79], [59.337912, 18.091144, 13.7, 39.794], [59.337951, 18.0911, 13.7, 39.799], [59.338071, 18.090888, 13.8, 39.817], [59.338121, 18.09076, 13.9, 39.826], [59.338187, 18.090535, 14.1, 39.841], [59.338231, 18.090291, 14.3, 39.856], [59.33825, 18.090093, 14.4, 39.867], [59.33825, 18.089917, 14.5, 39.877], [59.338244, 18.089714, 14.7, 39.889], [59.338232, 18.08962, 14.7, 39.894], [59.338215, 18.089548, 14.8, 39.899], [59.338167, 18.089379, 14.9, 39.91], [59.338075, 18.089057, 15.2, 39.93], [59.338071, 18.089026, 15.2, 39.932], [59.338072, 18.088993, 15.2, 39.934], [59.338135, 18.088673, 15.4, 39.954], [59.338276, 18.087969, 15.4, 39.996], [59.338431, 18.08719, 15.3, 40.044], [59.33858, 18.086446, 15.4, 40.089], [59.338703, 18.085846, 15.2, 40.126], [59.338876, 18.084963, 15.1, 40.18], [59.338996, 18.084402, 14.9, 40.214], [59.339164, 18.083589, 14.6, 40.264], [59.339393, 18.082475, 14.5, 40.332], [59.339611, 18.081415, 14.2, 40.397], [59.339733, 18.080823, 14.2, 40.433], [59.340021, 18.079449, 14.6, 40.517], [59.340192, 18.078635, 14.9, 40.567], [59.34035, 18.07788, 15.3, 40.613], [59.340484, 18.077241, 15.6, 40.653], [59.340602, 18.076682, 15.8, 40.687], [59.340608, 18.076662, 15.9, 40.688], [59.340616, 18.076644, 15.9, 40.69], [59.340627, 18.076631, 16.0, 40.691], [59.340638, 18.076622, 16.0, 40.692], [59.34065, 18.076619, 15.9, 40.694], [59.340662, 18.076622, 16.0, 40.695], [59.340974, 18.076837, 16.4, 40.732], [59.341281, 18.077056, 16.9, 40.768], [59.341624, 18.077305, 17.5, 40.809], [59.341997, 18.077576, 18.2, 40.853], [59.342391, 18.077863, 19.0, 40.9], [59.34289, 18.078226, 20.4, 40.959], [59.343171, 18.07843, 20.9, 40.992], [59.343454, 18.078636, 21.5, 41.026], [59.343506, 18.078601, 21.6, 41.032], [59.343576, 18.078337, 21.5, 41.049], [59.34375, 18.077674, 21.4, 41.092], [59.343993, 18.076751, 21.3, 41.15], [59.3441, 18.076345, 21.2, 41.176], [59.344237, 18.075825, 21.4, 41.21], [59.344393, 18.07523, 21.6, 41.247], [59.344566, 18.074573, 21.7, 41.289], [59.34475, 18.073873, 21.8, 41.334], [59.344852, 18.073486, 22.1, 41.359], [59.344858, 18.073471, 22.1, 41.36], [59.344866, 18.073459, 22.1, 41.361], [59.344875, 18.073452, 22.1, 41.362], [59.344885, 18.073451, 22.1, 41.363], [59.344942, 18.073492, 22.1, 41.37], [59.345075, 18.073597, 22.1, 41.386], [59.345091, 18.073613, 22.2, 41.388], [59.345104, 18.073633, 22.2, 41.39], [59.345116, 18.073658, 22.2, 41.392], [59.34513, 18.073693, 22.2, 41.394], [59.345137, 18.073719, 22.1, 41.396], [59.345142, 18.073749, 22.1, 41.398], [59.345144, 18.073779, 22.2, 41.399], [59.345143, 18.07381, 22.2, 41.401], [59.34514, 18.073841, 22.2, 41.403], [59.345118, 18.07395, 22.1, 41.41], [59.345043, 18.074308, 22.2, 41.431], [59.34497, 18.074658, 22.0, 41.453], [59.344909, 18.074949, 21.9, 41.471], [59.344807, 18.07544, 21.6, 41.501], [59.344724, 18.075838, 21.6, 41.525], [59.344636, 18.076259, 21.7, 41.551], [59.34463, 18.076302, 21.7, 41.554], [59.344633, 18.076346, 21.7, 41.556], [59.344642, 18.076386, 21.7, 41.559], [59.344655, 18.076412, 21.4, 41.561], [59.344779, 18.076597, 20.7, 41.578], [59.344909, 18.07679, 19.9, 41.596], [59.345121, 18.077105, 20.0, 41.626], [59.345297, 18.077366, 20.1, 41.65], [59.345477, 18.077633, 20.4, 41.675], [59.345681, 18.077936, 20.7, 41.704], [59.345835, 18.078166, 20.9, 41.725], [59.345922, 18.078295, 21.0, 41.737], [59.346046, 18.07848, 21.3, 41.755], [59.346134, 18.078611, 21.4, 41.767], [59.346069, 18.07888, 21.3, 41.784], [59.346035, 18.078967, 21.0, 41.79], [59.345201, 18.078072, 21.0, 41.896], [59.345119, 18.077994, 20.9, 41.906], [59.345021, 18.077966, 20.9, 41.917], [59.344926, 18.077996, 20.9, 41.928], [59.344838, 18.078085, 20.9, 41.939], [59.34477, 18.078218, 20.9, 41.95], [59.344725, 18.078393, 20.9, 41.961], [59.34471, 18.078581, 20.9, 41.972], [59.344724, 18.078765, 20.9, 41.982], [59.344768, 18.078937, 20.9, 41.993], [59.34482, 18.079049, 21.0, 42.002], [59.345158, 18.079504, 20.9, 42.047]], "hydration": [{"number": 1, "km": 3.5, "name": "Östra Järnvägsgatan", "sportdrink": false, "lat": 59.333492419, "lon": 18.054907858}, {"number": 2, "km": 5.7, "name": "Skeppsbron", "sportdrink": true, "lat": 59.324745274, "lon": 18.075499586}, {"number": 3, "km": 8.6, "name": "Karlaplan", "sportdrink": false, "lat": 59.335356225, "lon": 18.091076606}, {"number": 4, "km": 12.9, "name": "Sjöhistoriska", "sportdrink": true, "lat": 59.333459246, "lon": 18.110464854}, {"number": 5, "km": 16.9, "name": "Skansen", "sportdrink": false, "lat": 59.323067495, "lon": 18.10637729}, {"number": 6, "km": 19.9, "name": "Skeppsbron", "sportdrink": true, "lat": 59.329653481, "lon": 18.073802526}, {"number": 7, "km": 24.2, "name": "Magnus Ladulåsgatan", "sportdrink": false, "lat": 59.31228165, "lon": 18.071501221}, {"number": 8, "km": 26.9, "name": "Varvsgatan", "sportdrink": false, "lat": 59.319327167, "lon": 18.03915198}, {"number": 9, "km": 28.6, "name": "Rålambshovsparken", "sportdrink": false, "lat": 59.329281179, "lon": 18.021150247}, {"number": 10, "km": 31.8, "name": "Fleminggatan", "sportdrink": true, "lat": 59.332972995, "lon": 18.043649277}, {"number": 11, "km": 34.5, "name": "Östra Järnvägsgatan", "sportdrink": true, "lat": 59.332359284, "lon": 18.056233408}, {"number": 12, "km": 36.7, "name": "Skeppsbron", "sportdrink": false, "lat": 59.325908909, "lon": 18.075104088}, {"number": 13, "km": 39.8, "name": "Karlaplan", "sportdrink": true, "lat": 59.337970477, "lon": 18.091069699}], "energy": [{"km": 8.6, "name": "Karlaplan", "item": "Bananer", "lat": 59.335356225, "lon": 18.091076606}, {"km": 16.9, "name": "Skansen", "item": "Enervit gel, colasmak", "lat": 59.323067495, "lon": 18.10637729}, {"km": 24.2, "name": "Magnus Ladulåsgatangen", "item": "Saltgurka", "lat": 59.31228165, "lon": 18.071501221}, {"km": 26.1, "name": "Hornsgatan", "item": "Äppelklyftor", "lat": 59.318243736, "lon": 18.050082088}, {"km": 28.6, "name": "Rålambshovsparken", "item": "Druvsocker", "lat": 59.329281179, "lon": 18.021150247}, {"km": 31.8, "name": "Fleminggatan", "item": "Grönsaksbuljong", "lat": 59.332972995, "lon": 18.043649277}, {"km": 34.5, "name": "Östra Järnvägsgatan", "item": "Bananer", "lat": 59.332359284, "lon": 18.056233408}, {"km": 36.0, "name": "Kornhamnstorg", "item": "RedBull", "lat": 59.322550516, "lon": 18.070092769}, {"km": 36.7, "name": "Skeppsbron", "item": "Kaffe", "lat": 59.325908909, "lon": 18.075104088}, {"km": 39.8, "name": "Karlaplan", "item": "Cola", "lat": 59.337970477, "lon": 18.091069699}], "kmMarkers": [{"km": 5, "label": "5", "lat": 59.322823609, "lon": 18.068769729}, {"km": 10, "label": "10", "lat": 59.342190791, "lon": 18.077800723}, {"km": 15, "label": "15", "lat": 59.324719667, "lon": 18.134091217}, {"km": 20, "label": "20", "lat": 59.329026925, "lon": 18.073235008}, {"km": 21.0975, "label": "21.1", "lat": 59.319679295, "lon": 18.072660216}, {"km": 25, "label": "25", "lat": 59.311669738, "lon": 18.058877978}, {"km": 30, "label": "30", "lat": 59.326864806, "lon": 18.04126965}, {"km": 35, "label": "35", "lat": 59.329110771, "lon": 18.060625717}, {"km": 40, "label": "40", "lat": 59.338335409, "lon": 18.087669431}, {"km": 42.195, "label": "42.2", "lat": 59.345157818, "lon": 18.079503973}], "arrows": [{"lat": 59.345003, "lon": 18.059765, "bearing": 243.4, "km": 1.5}, {"lat": 59.327039, "lon": 18.06478, "bearing": 143.2, "km": 4.5}, {"lat": 59.33188, "lon": 18.080442, "bearing": 113.7, "km": 7.5}, {"lat": 59.34199, "lon": 18.084678, "bearing": 115.3, "km": 10.5}, {"lat": 59.333197, "lon": 18.120295, "bearing": 95.3, "km": 13.5}, {"lat": 59.323491, "lon": 18.120592, "bearing": 288.9, "km": 16}, {"lat": 59.331538, "lon": 18.089299, "bearing": 266.9, "km": 18.5}, {"lat": 59.320424, "lon": 18.073208, "bearing": 232.9, "km": 21}, {"lat": 59.310648, "lon": 18.081876, "bearing": 166.8, "km": 23}, {"lat": 59.315856, "lon": 18.056136, "bearing": 345.2, "km": 25.5}, {"lat": 59.320805, "lon": 18.031193, "bearing": 343.8, "km": 27.5}, {"lat": 59.326865, "lon": 18.04127, "bearing": 93.7, "km": 30}, {"lat": 59.339259, "lon": 18.036536, "bearing": 59.5, "km": 33}, {"lat": 59.325986, "lon": 18.066325, "bearing": 190.6, "km": 35.5}, {"lat": 59.332966, "lon": 18.074669, "bearing": 87.8, "km": 38}, {"lat": 59.343394, "lon": 18.078592, "bearing": 311.3, "km": 41}], "start": {"lat": 59.345731371, "lon": 18.082552689, "ele": 21.156698911}, "finish": {"lat": 59.345157818, "lon": 18.079503973, "ele": 20.927625659}, "totalKm": 42.05, "eleMin": 1.5, "eleMax": 36.2, "profile": [{"km": 0.0, "ele": 21.2, "idx": 0}, {"km": 0.092, "ele": 21.8, "idx": 6}, {"km": 0.215, "ele": 21.6, "idx": 12}, {"km": 0.275, "ele": 21.7, "idx": 18}, {"km": 0.294, "ele": 21.7, "idx": 24}, {"km": 0.41, "ele": 21.9, "idx": 30}, {"km": 0.596, "ele": 22.2, "idx": 36}, {"km": 0.787, "ele": 22.9, "idx": 42}, {"km": 0.958, "ele": 23.3, "idx": 48}, {"km": 1.025, "ele": 23.7, "idx": 54}, {"km": 1.192, "ele": 19.5, "idx": 60}, {"km": 1.49, "ele": 12.9, "idx": 66}, {"km": 1.633, "ele": 12.1, "idx": 72}, {"km": 1.749, "ele": 11.2, "idx": 78}, {"km": 1.772, "ele": 11.2, "idx": 84}, {"km": 2.147, "ele": 8.4, "idx": 90}, {"km": 2.403, "ele": 8.7, "idx": 96}, {"km": 2.624, "ele": 9.9, "idx": 102}, {"km": 2.78, "ele": 13.0, "idx": 108}, {"km": 2.799, "ele": 12.8, "idx": 114}, {"km": 3.039, "ele": 7.5, "idx": 120}, {"km": 3.205, "ele": 4.6, "idx": 126}, {"km": 3.291, "ele": 4.2, "idx": 132}, {"km": 3.323, "ele": 4.0, "idx": 138}, {"km": 3.407, "ele": 3.4, "idx": 144}, {"km": 3.513, "ele": 3.7, "idx": 150}, {"km": 3.624, "ele": 4.1, "idx": 156}, {"km": 3.675, "ele": 4.0, "idx": 162}, {"km": 3.738, "ele": 3.9, "idx": 168}, {"km": 3.875, "ele": 4.5, "idx": 174}, {"km": 4.144, "ele": 2.0, "idx": 180}, {"km": 4.249, "ele": 2.4, "idx": 186}, {"km": 4.284, "ele": 2.9, "idx": 192}, {"km": 4.504, "ele": 5.3, "idx": 198}, {"km": 4.659, "ele": 5.1, "idx": 204}, {"km": 4.67, "ele": 5.1, "idx": 210}, {"km": 4.721, "ele": 4.9, "idx": 216}, {"km": 4.773, "ele": 3.3, "idx": 222}, {"km": 4.83, "ele": 2.5, "idx": 228}, {"km": 4.892, "ele": 2.8, "idx": 234}, {"km": 4.95, "ele": 2.5, "idx": 240}, {"km": 5.101, "ele": 2.0, "idx": 246}, {"km": 5.125, "ele": 2.0, "idx": 252}, {"km": 5.202, "ele": 2.4, "idx": 258}, {"km": 5.268, "ele": 3.7, "idx": 264}, {"km": 5.377, "ele": 3.6, "idx": 270}, {"km": 5.643, "ele": 2.2, "idx": 276}, {"km": 5.793, "ele": 2.6, "idx": 282}, {"km": 5.965, "ele": 4.1, "idx": 288}, {"km": 6.112, "ele": 4.0, "idx": 294}, {"km": 6.207, "ele": 7.4, "idx": 300}, {"km": 6.314, "ele": 8.1, "idx": 306}, {"km": 6.405, "ele": 7.4, "idx": 312}, {"km": 6.415, "ele": 7.2, "idx": 318}, {"km": 6.532, "ele": 3.7, "idx": 324}, {"km": 6.645, "ele": 2.8, "idx": 330}, {"km": 6.911, "ele": 2.5, "idx": 336}, {"km": 7.04, "ele": 2.6, "idx": 342}, {"km": 7.214, "ele": 2.9, "idx": 348}, {"km": 7.413, "ele": 2.6, "idx": 354}, {"km": 7.675, "ele": 2.7, "idx": 360}, {"km": 7.924, "ele": 2.4, "idx": 366}, {"km": 8.208, "ele": 3.0, "idx": 372}, {"km": 8.285, "ele": 4.3, "idx": 378}, {"km": 8.494, "ele": 8.3, "idx": 384}, {"km": 8.684, "ele": 11.7, "idx": 390}, {"km": 8.806, "ele": 14.0, "idx": 396}, {"km": 8.852, "ele": 14.5, "idx": 402}, {"km": 8.896, "ele": 14.3, "idx": 408}, {"km": 8.939, "ele": 13.7, "idx": 414}, {"km": 9.023, "ele": 14.6, "idx": 420}, {"km": 9.07, "ele": 15.2, "idx": 426}, {"km": 9.312, "ele": 15.2, "idx": 432}, {"km": 9.616, "ele": 14.4, "idx": 438}, {"km": 9.826, "ele": 15.9, "idx": 444}, {"km": 9.885, "ele": 16.6, "idx": 450}, {"km": 10.139, "ele": 21.1, "idx": 456}, {"km": 10.165, "ele": 21.6, "idx": 462}, {"km": 10.418, "ele": 19.7, "idx": 468}, {"km": 10.673, "ele": 16.6, "idx": 474}, {"km": 10.836, "ele": 14.9, "idx": 480}, {"km": 11.043, "ele": 12.1, "idx": 486}, {"km": 11.23, "ele": 10.4, "idx": 492}, {"km": 11.444, "ele": 9.6, "idx": 498}, {"km": 11.598, "ele": 9.2, "idx": 504}, {"km": 11.641, "ele": 9.2, "idx": 510}, {"km": 11.667, "ele": 9.2, "idx": 516}, {"km": 11.856, "ele": 13.1, "idx": 522}, {"km": 11.968, "ele": 15.1, "idx": 528}, {"km": 12.122, "ele": 12.6, "idx": 534}, {"km": 12.2, "ele": 8.4, "idx": 540}, {"km": 12.268, "ele": 7.4, "idx": 546}, {"km": 12.341, "ele": 5.5, "idx": 552}, {"km": 12.405, "ele": 3.0, "idx": 558}, {"km": 12.482, "ele": 3.5, "idx": 564}, {"km": 12.587, "ele": 2.5, "idx": 570}, {"km": 12.682, "ele": 3.6, "idx": 576}, {"km": 12.737, "ele": 4.6, "idx": 582}, {"km": 12.884, "ele": 4.8, "idx": 588}, {"km": 13.064, "ele": 5.0, "idx": 594}, {"km": 13.339, "ele": 5.2, "idx": 600}, {"km": 13.602, "ele": 7.4, "idx": 606}, {"km": 13.713, "ele": 8.1, "idx": 612}, {"km": 13.806, "ele": 9.7, "idx": 618}, {"km": 13.893, "ele": 10.6, "idx": 624}, {"km": 14.005, "ele": 10.6, "idx": 630}, {"km": 14.113, "ele": 10.2, "idx": 636}, {"km": 14.191, "ele": 9.2, "idx": 642}, {"km": 14.29, "ele": 8.3, "idx": 648}, {"km": 14.389, "ele": 5.3, "idx": 654}, {"km": 14.458, "ele": 3.6, "idx": 660}, {"km": 14.549, "ele": 2.3, "idx": 666}, {"km": 14.724, "ele": 7.8, "idx": 672}, {"km": 14.969, "ele": 15.3, "idx": 678}, {"km": 15.122, "ele": 11.2, "idx": 684}, {"km": 15.17, "ele": 8.2, "idx": 690}, {"km": 15.291, "ele": 5.1, "idx": 696}, {"km": 15.385, "ele": 4.1, "idx": 702}, {"km": 15.495, "ele": 3.2, "idx": 708}, {"km": 15.58, "ele": 7.6, "idx": 714}, {"km": 15.647, "ele": 6.4, "idx": 720}, {"km": 15.704, "ele": 5.3, "idx": 726}, {"km": 15.754, "ele": 4.3, "idx": 732}, {"km": 15.95, "ele": 5.8, "idx": 738}, {"km": 16.163, "ele": 8.6, "idx": 744}, {"km": 16.317, "ele": 6.7, "idx": 750}, {"km": 16.441, "ele": 4.3, "idx": 756}, {"km": 16.524, "ele": 1.9, "idx": 762}, {"km": 16.597, "ele": 2.3, "idx": 768}, {"km": 16.647, "ele": 4.0, "idx": 774}, {"km": 16.693, "ele": 5.9, "idx": 780}, {"km": 16.853, "ele": 5.6, "idx": 786}, {"km": 17.012, "ele": 5.2, "idx": 792}, {"km": 17.171, "ele": 7.1, "idx": 798}, {"km": 17.373, "ele": 6.2, "idx": 804}, {"km": 17.512, "ele": 4.5, "idx": 810}, {"km": 17.671, "ele": 3.9, "idx": 816}, {"km": 17.795, "ele": 4.5, "idx": 822}, {"km": 17.859, "ele": 4.9, "idx": 828}, {"km": 18.015, "ele": 4.2, "idx": 834}, {"km": 18.146, "ele": 4.4, "idx": 840}, {"km": 18.258, "ele": 4.3, "idx": 846}, {"km": 18.303, "ele": 3.1, "idx": 852}, {"km": 18.491, "ele": 1.9, "idx": 858}, {"km": 18.668, "ele": 2.2, "idx": 864}, {"km": 18.891, "ele": 2.5, "idx": 870}, {"km": 19.088, "ele": 2.3, "idx": 876}, {"km": 19.199, "ele": 2.3, "idx": 882}, {"km": 19.235, "ele": 2.1, "idx": 888}, {"km": 19.33, "ele": 2.2, "idx": 894}, {"km": 19.551, "ele": 1.6, "idx": 900}, {"km": 19.634, "ele": 2.8, "idx": 906}, {"km": 19.759, "ele": 2.0, "idx": 912}, {"km": 19.881, "ele": 2.4, "idx": 918}, {"km": 19.982, "ele": 3.0, "idx": 924}, {"km": 20.122, "ele": 3.8, "idx": 930}, {"km": 20.332, "ele": 3.6, "idx": 936}, {"km": 20.401, "ele": 2.9, "idx": 942}, {"km": 20.502, "ele": 3.1, "idx": 948}, {"km": 20.589, "ele": 2.6, "idx": 954}, {"km": 20.704, "ele": 2.7, "idx": 960}, {"km": 20.926, "ele": 7.4, "idx": 966}, {"km": 21.063, "ele": 12.9, "idx": 972}, {"km": 21.129, "ele": 13.3, "idx": 978}, {"km": 21.209, "ele": 15.4, "idx": 984}, {"km": 21.373, "ele": 19.4, "idx": 990}, {"km": 21.496, "ele": 21.9, "idx": 996}, {"km": 21.594, "ele": 23.3, "idx": 1002}, {"km": 21.733, "ele": 25.3, "idx": 1008}, {"km": 21.808, "ele": 25.7, "idx": 1014}, {"km": 21.95, "ele": 25.8, "idx": 1020}, {"km": 21.992, "ele": 25.7, "idx": 1026}, {"km": 22.201, "ele": 26.6, "idx": 1032}, {"km": 22.402, "ele": 25.3, "idx": 1038}, {"km": 22.41, "ele": 25.2, "idx": 1044}, {"km": 22.571, "ele": 24.4, "idx": 1050}, {"km": 22.715, "ele": 23.8, "idx": 1056}, {"km": 22.941, "ele": 21.6, "idx": 1062}, {"km": 23.191, "ele": 18.0, "idx": 1068}, {"km": 23.349, "ele": 19.6, "idx": 1074}, {"km": 23.555, "ele": 22.1, "idx": 1080}, {"km": 23.744, "ele": 22.5, "idx": 1086}, {"km": 24.082, "ele": 24.1, "idx": 1092}, {"km": 24.15, "ele": 23.4, "idx": 1098}, {"km": 24.268, "ele": 22.4, "idx": 1104}, {"km": 24.322, "ele": 21.7, "idx": 1110}, {"km": 24.48, "ele": 22.6, "idx": 1116}, {"km": 24.701, "ele": 20.5, "idx": 1122}, {"km": 24.859, "ele": 23.6, "idx": 1128}, {"km": 25.043, "ele": 25.7, "idx": 1134}, {"km": 25.146, "ele": 24.7, "idx": 1140}, {"km": 25.382, "ele": 24.2, "idx": 1146}, {"km": 25.738, "ele": 19.3, "idx": 1152}, {"km": 25.766, "ele": 20.0, "idx": 1158}, {"km": 25.912, "ele": 21.9, "idx": 1164}, {"km": 26.018, "ele": 23.4, "idx": 1170}, {"km": 26.148, "ele": 27.0, "idx": 1176}, {"km": 26.27, "ele": 31.8, "idx": 1182}, {"km": 26.422, "ele": 35.5, "idx": 1188}, {"km": 26.596, "ele": 30.9, "idx": 1194}, {"km": 26.696, "ele": 25.7, "idx": 1200}, {"km": 26.715, "ele": 25.4, "idx": 1206}, {"km": 26.897, "ele": 20.2, "idx": 1212}, {"km": 27.004, "ele": 18.7, "idx": 1218}, {"km": 27.138, "ele": 15.2, "idx": 1224}, {"km": 27.244, "ele": 14.5, "idx": 1230}, {"km": 27.328, "ele": 15.2, "idx": 1236}, {"km": 27.498, "ele": 18.2, "idx": 1242}, {"km": 27.65, "ele": 21.4, "idx": 1248}, {"km": 27.784, "ele": 27.0, "idx": 1254}, {"km": 28.146, "ele": 25.9, "idx": 1260}, {"km": 28.377, "ele": 17.9, "idx": 1266}, {"km": 28.522, "ele": 9.4, "idx": 1272}, {"km": 28.666, "ele": 7.8, "idx": 1278}, {"km": 28.699, "ele": 8.0, "idx": 1284}, {"km": 28.8, "ele": 6.3, "idx": 1290}, {"km": 28.857, "ele": 5.5, "idx": 1296}, {"km": 29.024, "ele": 4.4, "idx": 1302}, {"km": 29.254, "ele": 3.1, "idx": 1308}, {"km": 29.461, "ele": 3.2, "idx": 1314}, {"km": 29.795, "ele": 2.9, "idx": 1320}, {"km": 30.101, "ele": 2.8, "idx": 1326}, {"km": 30.443, "ele": 3.0, "idx": 1332}, {"km": 30.671, "ele": 2.8, "idx": 1338}, {"km": 30.739, "ele": 3.2, "idx": 1344}, {"km": 30.748, "ele": 3.2, "idx": 1350}, {"km": 30.864, "ele": 4.2, "idx": 1356}, {"km": 31.111, "ele": 10.3, "idx": 1362}, {"km": 31.293, "ele": 9.1, "idx": 1368}, {"km": 31.3, "ele": 9.1, "idx": 1374}, {"km": 31.373, "ele": 7.9, "idx": 1380}, {"km": 31.503, "ele": 8.0, "idx": 1386}, {"km": 31.717, "ele": 9.3, "idx": 1392}, {"km": 31.726, "ele": 9.5, "idx": 1398}, {"km": 31.866, "ele": 11.6, "idx": 1404}, {"km": 32.21, "ele": 16.5, "idx": 1410}, {"km": 32.449, "ele": 17.6, "idx": 1416}, {"km": 32.453, "ele": 17.7, "idx": 1422}, {"km": 32.698, "ele": 16.9, "idx": 1428}, {"km": 33.022, "ele": 16.3, "idx": 1434}, {"km": 33.04, "ele": 16.3, "idx": 1440}, {"km": 33.165, "ele": 16.1, "idx": 1446}, {"km": 33.372, "ele": 13.1, "idx": 1452}, {"km": 33.471, "ele": 11.6, "idx": 1458}, {"km": 33.595, "ele": 9.7, "idx": 1464}, {"km": 33.821, "ele": 6.4, "idx": 1470}, {"km": 34.052, "ele": 5.0, "idx": 1476}, {"km": 34.164, "ele": 4.6, "idx": 1482}, {"km": 34.292, "ele": 3.5, "idx": 1488}, {"km": 34.454, "ele": 3.7, "idx": 1494}, {"km": 34.534, "ele": 4.0, "idx": 1500}, {"km": 34.594, "ele": 3.9, "idx": 1506}, {"km": 34.645, "ele": 4.2, "idx": 1512}, {"km": 34.911, "ele": 2.6, "idx": 1518}, {"km": 35.094, "ele": 2.2, "idx": 1524}, {"km": 35.138, "ele": 2.8, "idx": 1530}, {"km": 35.23, "ele": 5.0, "idx": 1536}, {"km": 35.446, "ele": 3.8, "idx": 1542}, {"km": 35.528, "ele": 5.1, "idx": 1548}, {"km": 35.571, "ele": 4.9, "idx": 1554}, {"km": 35.611, "ele": 3.7, "idx": 1560}, {"km": 35.666, "ele": 3.0, "idx": 1566}, {"km": 35.732, "ele": 2.7, "idx": 1572}, {"km": 35.785, "ele": 2.7, "idx": 1578}, {"km": 35.919, "ele": 1.7, "idx": 1584}, {"km": 35.977, "ele": 2.0, "idx": 1590}, {"km": 36.04, "ele": 2.0, "idx": 1596}, {"km": 36.101, "ele": 3.2, "idx": 1602}, {"km": 36.19, "ele": 4.3, "idx": 1608}, {"km": 36.37, "ele": 2.3, "idx": 1614}, {"km": 36.605, "ele": 2.8, "idx": 1620}, {"km": 36.765, "ele": 4.0, "idx": 1626}, {"km": 36.969, "ele": 3.8, "idx": 1632}, {"km": 36.998, "ele": 4.7, "idx": 1638}, {"km": 37.075, "ele": 7.6, "idx": 1644}, {"km": 37.262, "ele": 7.7, "idx": 1650}, {"km": 37.273, "ele": 7.3, "idx": 1656}, {"km": 37.337, "ele": 5.5, "idx": 1662}, {"km": 37.481, "ele": 2.7, "idx": 1668}, {"km": 37.586, "ele": 3.5, "idx": 1674}, {"km": 37.864, "ele": 2.9, "idx": 1680}, {"km": 38.046, "ele": 2.4, "idx": 1686}, {"km": 38.167, "ele": 2.5, "idx": 1692}, {"km": 38.411, "ele": 2.4, "idx": 1698}, {"km": 38.695, "ele": 2.4, "idx": 1704}, {"km": 38.939, "ele": 2.8, "idx": 1710}, {"km": 39.093, "ele": 3.1, "idx": 1716}, {"km": 39.279, "ele": 7.1, "idx": 1722}, {"km": 39.479, "ele": 10.2, "idx": 1728}, {"km": 39.625, "ele": 13.2, "idx": 1734}, {"km": 39.673, "ele": 14.2, "idx": 1740}, {"km": 39.731, "ele": 14.6, "idx": 1746}, {"km": 39.79, "ele": 13.8, "idx": 1752}, {"km": 39.856, "ele": 14.3, "idx": 1758}, {"km": 39.91, "ele": 14.9, "idx": 1764}, {"km": 40.044, "ele": 15.3, "idx": 1770}, {"km": 40.332, "ele": 14.5, "idx": 1776}, {"km": 40.653, "ele": 15.6, "idx": 1782}, {"km": 40.694, "ele": 15.9, "idx": 1788}, {"km": 40.9, "ele": 19.0, "idx": 1794}, {"km": 41.092, "ele": 21.4, "idx": 1800}, {"km": 41.334, "ele": 21.8, "idx": 1806}, {"km": 41.37, "ele": 22.1, "idx": 1812}, {"km": 41.396, "ele": 22.1, "idx": 1818}, {"km": 41.431, "ele": 22.2, "idx": 1824}, {"km": 41.554, "ele": 21.7, "idx": 1830}, {"km": 41.626, "ele": 20.0, "idx": 1836}, {"km": 41.755, "ele": 21.3, "idx": 1842}, {"km": 41.917, "ele": 20.9, "idx": 1848}, {"km": 41.982, "ele": 20.9, "idx": 1854}, {"km": 42.047, "ele": 20.9, "idx": 1857}]};
+const TOTAL_KM = ROUTE_DATA.totalKm;
+
+// ===== PACE =====
+let targetSec = 4 * 3600;
+let startTimeStr = '09:00';
+
+function getStartSec() {
+  const [h, m] = startTimeStr.split(':').map(Number);
+  return h * 3600 + m * 60;
+}
+function secToHMS(sec) {
+  const h = Math.floor(sec/3600), m = Math.floor((sec%3600)/60), s = Math.floor(sec%60);
+  return h > 0 ? h+':'+String(m).padStart(2,'0')+':'+String(s).padStart(2,'0') : m+':'+String(s).padStart(2,'0');
+}
+function secToHM(sec) {
+  sec = ((sec % 86400) + 86400) % 86400;
+  const h = Math.floor(sec/3600), m = Math.floor((sec%3600)/60);
+  return String(h).padStart(2,'0')+':'+String(m).padStart(2,'0');
+}
+function paceStr() {
+  const p = targetSec / TOTAL_KM;
+  return Math.floor(p/60)+':'+ String(Math.round(p%60)).padStart(2,'0');
+}
+function timeAtKm(km) { return targetSec * (km / TOTAL_KM); }
+function clockAtKm(km) { return secToHM(getStartSec() + timeAtKm(km)); }
+
+// ===== PINS (state) =====
+// Pin: { id, lat, lon, title, author, comment, created, replies: [{id, author, text, reaction, ts}] }
+let pins = [];
+let pinIdCounter = 1;
+let replyIdCounter = 1;
+
+function savePins() {
+  try { localStorage.setItem('sm26_pins', JSON.stringify({ pins, pinIdCounter, replyIdCounter })); }
+  catch(e){}
+}
+function loadPins() {
+  try {
+    const s = localStorage.getItem('sm26_pins');
+    if (s) { const d = JSON.parse(s); pins = d.pins || []; pinIdCounter = d.pinIdCounter || 1; replyIdCounter = d.replyIdCounter || 1; }
+  } catch(e){}
+}
+
+// ===== URL STATE (share pins via URL hash) =====
+function encodePins() {
+  if (!pins.length) return '';
+  try {
+    const json = JSON.stringify({ p: pins, c: pinIdCounter, r: replyIdCounter });
+    return btoa(encodeURIComponent(json));
+  } catch(e) { return ''; }
+}
+function decodePins(hash) {
+  try {
+    const json = decodeURIComponent(atob(hash));
+    const d = JSON.parse(json);
+    pins = d.p || [];
+    pinIdCounter = d.c || 1;
+    replyIdCounter = d.r || 1;
+  } catch(e) {}
+}
+function loadFromURL() {
+  const hash = location.hash.slice(1);
+  if (hash) { decodePins(hash); savePins(); history.replaceState(null, '', location.pathname); return true; }
+  return false;
+}
+function getShareURL() {
+  const encoded = encodePins();
+  const base = location.href.split('#')[0];
+  return encoded ? base + '#' + encoded : base;
+}
+
+// ===== MAP SETUP =====
+const map = L.map('map', { zoomControl: true, scrollWheelZoom: true }).setView([59.328, 18.075], 13);
+L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+  attribution: '&copy; OpenStreetMap, &copy; CARTO', maxZoom: 19
+}).addTo(map);
+
+const route = ROUTE_DATA.route;
+const routeLatLngs = route.map(p => [p[0], p[1]]);
+
+const routeLine = L.polyline(routeLatLngs, { color: '#e63946', weight: 4, opacity: 0.9, lineJoin: 'round' }).addTo(map);
+const hoverLine = L.polyline(routeLatLngs, { color: '#000', weight: 22, opacity: 0, interactive: true }).addTo(map);
+map.fitBounds(routeLine.getBounds(), { padding: [30, 30] });
+
+// Direction arrows
+ROUTE_DATA.arrows.forEach(a => {
+  const icon = L.divIcon({
+    className: '',
+    html: '<div class="dir-arrow" style="transform:rotate('+a.bearing+'deg)"><svg viewBox="0 0 20 20"><path d="M10 1 L17 16 L10 12 L3 16 Z" fill="#e63946" stroke="white" stroke-width="1.2"/></svg></div>',
+    iconSize: [22,22], iconAnchor: [11,11]
+  });
+  L.marker([a.lat, a.lon], { icon, interactive: false, keyboard: false, zIndexOffset: 200 }).addTo(map);
+});
+
+// Start/Finish
+L.marker([ROUTE_DATA.start.lat, ROUTE_DATA.start.lon], {
+  icon: L.divIcon({ className:'', html:'<div class="marker-pin start-finish">S/M</div>', iconSize:[32,32], iconAnchor:[16,16] }),
+  zIndexOffset: 1000
+}).addTo(map).bindPopup('<div class="popup"><div class="ptitle">🏁 Start / Mål</div><div class="pdesc">Stockholms stadion</div></div>');
+
+// KM markers
+ROUTE_DATA.kmMarkers.forEach(m => {
+  L.marker([m.lat, m.lon], {
+    icon: L.divIcon({ className:'', html:'<div class="marker-pin km">'+m.label+'</div>', iconSize:[24,24], iconAnchor:[12,12] }),
+    zIndexOffset: 100
+  }).addTo(map).bindPopup('<div class="popup"><div class="ptitle">📍 '+m.label+' km</div><div class="pdesc">Tid: <strong>'+clockAtKm(m.km)+'</strong></div></div>');
+});
+
+// Station markers
+const stationMarkers = {};
+const allStations = [];
+ROUTE_DATA.hydration.forEach(s => allStations.push({ type:'hydration', ...s }));
+ROUTE_DATA.energy.forEach(s => allStations.push({ type:'energy', ...s }));
+allStations.sort((a,b)=>a.km-b.km);
+allStations.forEach((s,i)=>{ s.idx=i; });
+
+function buildStationPopup(s) {
+  const km = s.km.toString().replace('.',',');
+  if (s.type === 'hydration') {
+    return '<div class="popup"><div class="pkm">'+km+' km · '+clockAtKm(s.km)+'</div><div class="ptitle">💧 Vätskekontroll '+s.number+'</div><div class="pdesc">'+s.name+'</div><div class="pdesc" style="margin-top:5px;font-size:12px;">'+(s.sportdrink?'<strong>Vatten + Enervit G Sport</strong> (apelsin) på första borden, vatten efter.':'<strong>Endast vatten</strong>')+'</div></div>';
+  }
+  return '<div class="popup"><div class="pkm">'+km+' km · '+clockAtKm(s.km)+'</div><div class="ptitle">⚡ Energistation</div><div class="pdesc">'+s.name+'</div><div class="pitem">'+s.item+'</div></div>';
+}
+allStations.forEach(s => {
+  const cls = s.type==='energy' ? 'energy' : (s.sportdrink ? 'hydration-sport' : 'hydration');
+  const sym = s.type==='energy' ? '⚡' : '💧';
+  const icon = L.divIcon({ className:'', html:'<div class="marker-pin '+cls+'">'+sym+'</div>', iconSize:[28,28], iconAnchor:[14,14] });
+  stationMarkers[s.idx] = L.marker([s.lat, s.lon], { icon, zIndexOffset:500 }).addTo(map).bindPopup(buildStationPopup(s));
+});
+
+// ===== HOVER =====
+function findClosestIdx(latlng) {
+  const tp = map.latLngToLayerPoint(latlng);
+  let minD = Infinity, idx = 0;
+  for (let i=0; i<route.length; i++) {
+    const p = map.latLngToLayerPoint([route[i][0], route[i][1]]);
+    const d = (p.x-tp.x)**2 + (p.y-tp.y)**2;
+    if (d < minD) { minD=d; idx=i; }
+  }
+  return idx;
+}
+const hoverCursor = L.marker([0,0], { icon: L.divIcon({ className:'', html:'<div class="hover-cursor"></div>', iconSize:[14,14], iconAnchor:[7,7] }), interactive:false, keyboard:false, zIndexOffset:2000 });
+const tooltip = document.getElementById('hoverTooltip');
+const mapWrap = document.getElementById('mapWrap');
+
+function showHover(latlng, cx, cy) {
+  if (pinMode) return;
+  const idx = findClosestIdx(latlng);
+  const pt = route[idx];
+  hoverCursor.setLatLng([pt[0],pt[1]]);
+  if (!map.hasLayer(hoverCursor)) hoverCursor.addTo(map);
+  document.getElementById('htDist').textContent = pt[3].toFixed(2).replace('.',',')+' km';
+  document.getElementById('htRem').textContent = Math.max(0,TOTAL_KM-pt[3]).toFixed(2).replace('.',',')+' km';
+  document.getElementById('htEle').textContent = pt[2].toFixed(1).replace('.',',')+' m';
+  document.getElementById('htTime').textContent = clockAtKm(pt[3])+' · +'+secToHMS(timeAtKm(pt[3]));
+  const rect = mapWrap.getBoundingClientRect();
+  tooltip.style.left=(cx-rect.left)+'px';
+  tooltip.style.top=(cy-rect.top)+'px';
+  tooltip.style.display='block';
+  drawProfile(pt[3]);
+}
+function hideHover() {
+  if (map.hasLayer(hoverCursor)) map.removeLayer(hoverCursor);
+  tooltip.style.display='none';
+  drawProfile(null);
+}
+hoverLine.on('mousemove', e => showHover(e.latlng, e.originalEvent.clientX, e.originalEvent.clientY));
+hoverLine.on('mouseout', hideHover);
+routeLine.on('mousemove', e => showHover(e.latlng, e.originalEvent.clientX, e.originalEvent.clientY));
+routeLine.on('mouseout', hideHover);
+map.on('mouseout', hideHover);
+
+// ===== PIN MODE =====
+let pinMode = false;
+let pinMarkers = {};  // pinId -> leaflet marker
+let activePinPopupId = null;
+
+const addPinFab = document.getElementById('addPinFab');
+const pinModeBanner = document.getElementById('pinModeBanner');
+
+function enterPinMode() {
+  pinMode = true;
+  addPinFab.textContent = '✕ Avbryt';
+  addPinFab.classList.add('active');
+  pinModeBanner.classList.add('show');
+  document.getElementById('map').classList.add('pin-mode');
+  map.closePopup();
+  hideHover();
+}
+function exitPinMode() {
+  pinMode = false;
+  addPinFab.textContent = '📍 Lägg till pin';
+  addPinFab.classList.remove('active');
+  pinModeBanner.classList.remove('show');
+  document.getElementById('map').classList.remove('pin-mode');
+}
+addPinFab.addEventListener('click', () => { if (pinMode) exitPinMode(); else enterPinMode(); });
+document.addEventListener('keydown', e => { if (e.key==='Escape' && pinMode) exitPinMode(); });
+
+// Click on map in pin mode
+map.on('click', e => {
+  if (!pinMode) return;
+  exitPinMode();
+  openNewPinForm(e.latlng);
+});
+
+// ===== PIN FUNCTIONS =====
+function pinPopupHTML(pin) {
+  const replies = pin.replies || [];
+  let repliesHtml = '';
+  if (replies.length === 0) {
+    repliesHtml = '<p class="pin-no-comments">Inga kommentarer än.</p>';
+  } else {
+    repliesHtml = '<div class="pin-popup-comments">';
+    replies.forEach(r => {
+      const reactions = ['👍','🔥','❤️','😂','💪'];
+      const reactionHtml = '<div class="pin-comment-reactions">' +
+        reactions.map(emoji => '<button class="reaction-btn'+(r.reaction===emoji?' mine':'')+'" onclick="toggleReaction(''+pin.id+'',''+r.id+'',''+emoji+'')" title="'+emoji+'">'+emoji+(r.reaction===emoji?' ✓':'')+'</button>').join('') +
+        '</div>';
+      repliesHtml += '<div class="pin-comment-item" id="reply-'+r.id+'">' +
+        '<div class="pin-comment-author">'+escHtml(r.author)+
+        '<button class="delete-comment" onclick="deleteReply(''+pin.id+'',''+r.id+'')" title="Radera">✕</button></div>' +
+        '<div class="pin-comment-text">'+escHtml(r.text)+'</div>' +
+        reactionHtml + '</div>';
+    });
+    repliesHtml += '</div>';
+  }
+
+  const addForm = '<div class="pin-add-comment">'+
+    '<input class="pin-name-input" id="reply-name-'+pin.id+'" placeholder="Ditt namn" value="'+(localStorage.getItem('sm26_username')||'')+'" style="margin-bottom:4px;">'+
+    '<textarea class="pin-comment-input" id="reply-text-'+pin.id+'" placeholder="Skriv en kommentar…" rows="2"></textarea>'+
+    '<div class="reaction-picker" id="reaction-picker-'+pin.id+'">'+
+      ['👍','🔥','❤️','😂','💪'].map(e=>'<button class="reaction-option" data-emoji="'+e+'" onclick="selectReaction(''+pin.id+'',this)">'+e+'</button>').join('')+
+    '</div>'+
+    '<div class="comment-submit-row">'+
+    '<button class="btn-submit-comment" onclick="submitReply(''+pin.id+'')">Kommentera</button>'+
+    '</div></div>';
+
+  return '<div class="pin-popup">'+
+    '<div class="pin-popup-header">'+
+    '<div><div class="pin-popup-title">'+escHtml(pin.title)+'</div>'+
+    '<div class="pin-popup-author">📍 '+escHtml(pin.author)+'</div></div>'+
+    '</div>'+
+    (pin.comment ? '<div class="pin-popup-body">'+escHtml(pin.comment)+'</div>' : '')+
+    repliesHtml + addForm +
+    '</div>';
+}
+
+function openNewPinForm(latlng) {
+  const tempMarker = L.marker([latlng.lat, latlng.lng], {
+    icon: L.divIcon({ className:'',
+      html:'<div class="drop-pin-marker"><div class="pin-head"><span>📍</span></div></div>',
+      iconSize:[32,40], iconAnchor:[16,36] })
+  }).addTo(map);
+
+  const formHtml = '<div class="new-pin-form">'+
+    '<h3>📍 Ny pin</h3>'+
+    '<label class="form-label">Ditt namn</label>'+
+    '<input class="pin-name-input" id="newpin-author" placeholder="Namn" value="'+(localStorage.getItem('sm26_username')||'')+'">'+
+    '<label class="form-label">Titel</label>'+
+    '<input class="pin-title-input" id="newpin-title" placeholder="T.ex. Bra hejaspot!">'+
+    '<label class="form-label">Kommentar (valfri)</label>'+
+    '<textarea class="pin-body-input" id="newpin-body" placeholder="Skriv något…" rows="2"></textarea>'+
+    '<div class="form-row">'+
+    '<button class="btn-cancel" onclick="cancelNewPin()">Avbryt</button>'+
+    '<button class="btn-save-pin" onclick="saveNewPin('+latlng.lat+','+latlng.lng+')">Spara pin</button>'+
+    '</div></div>';
+
+  window._tempPinMarker = tempMarker;
+  const popup = L.popup({ closeButton: false, closeOnClick: false })
+    .setLatLng(latlng)
+    .setContent(formHtml)
+    .openOn(map);
+  window._newPinPopup = popup;
+
+  setTimeout(() => {
+    const el = document.getElementById('newpin-title');
+    if (el) el.focus();
+  }, 100);
+}
+
+window.cancelNewPin = function() {
+  if (window._tempPinMarker) { map.removeLayer(window._tempPinMarker); window._tempPinMarker = null; }
+  map.closePopup();
+};
+
+window.saveNewPin = function(lat, lon) {
+  const author = (document.getElementById('newpin-author').value||'').trim() || 'Anonym';
+  const title = (document.getElementById('newpin-title').value||'').trim();
+  const comment = (document.getElementById('newpin-body').value||'').trim();
+  if (!title) { document.getElementById('newpin-title').style.borderColor='var(--red)'; return; }
+  localStorage.setItem('sm26_username', author);
+
+  if (window._tempPinMarker) { map.removeLayer(window._tempPinMarker); window._tempPinMarker = null; }
+  map.closePopup();
+
+  const pin = { id: String(pinIdCounter++), lat, lon, title, author, comment, created: Date.now(), replies: [] };
+  pins.push(pin);
+  savePins();
+  addPinMarker(pin);
+  renderList();
+  updatePinCount();
+  // Switch to pins tab
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+  document.querySelector('.pin-tab').classList.add('active');
+  currentFilter = 'pins';
+  renderList();
+};
+
+function addPinMarker(pin) {
+  const icon = L.divIcon({
+    className:'',
+    html:'<div class="drop-pin-marker"><div class="pin-head"><span>📍</span></div></div>',
+    iconSize:[32,40], iconAnchor:[16,36]
+  });
+  const marker = L.marker([pin.lat, pin.lon], { icon, zIndexOffset:800 }).addTo(map);
+  marker.bindPopup(pinPopupHTML(pin), { maxWidth: 320, closeButton: true });
+  marker.on('click', () => {
+    activePinPopupId = pin.id;
+    marker.setPopupContent(pinPopupHTML(pin));
+  });
+  pinMarkers[pin.id] = marker;
+}
+
+function refreshPinPopup(pinId) {
+  const pin = pins.find(p=>p.id===pinId);
+  if (!pin) return;
+  const m = pinMarkers[pinId];
+  if (m) { m.setPopupContent(pinPopupHTML(pin)); }
+}
+
+window.submitReply = function(pinId) {
+  const nameEl = document.getElementById('reply-name-'+pinId);
+  const textEl = document.getElementById('reply-text-'+pinId);
+  const author = (nameEl?.value||'').trim() || 'Anonym';
+  const text = (textEl?.value||'').trim();
+  if (!text) { if(textEl) textEl.style.borderColor='var(--red)'; return; }
+  localStorage.setItem('sm26_username', author);
+
+  const picker = document.getElementById('reaction-picker-'+pinId);
+  const selected = picker?.querySelector('.reaction-option.selected');
+  const reaction = selected ? selected.dataset.emoji : null;
+
+  const pin = pins.find(p=>p.id===pinId);
+  if (!pin) return;
+  pin.replies.push({ id: String(replyIdCounter++), author, text, reaction, ts: Date.now() });
+  savePins();
+  refreshPinPopup(pinId);
+  renderList();
+};
+
+window.deleteReply = function(pinId, replyId) {
+  const pin = pins.find(p=>p.id===pinId);
+  if (!pin) return;
+  pin.replies = pin.replies.filter(r=>r.id!==replyId);
+  savePins();
+  refreshPinPopup(pinId);
+};
+
+window.toggleReaction = function(pinId, replyId, emoji) {
+  const pin = pins.find(p=>p.id===pinId);
+  const reply = pin?.replies.find(r=>r.id===replyId);
+  if (!reply) return;
+  reply.reaction = reply.reaction===emoji ? null : emoji;
+  savePins();
+  refreshPinPopup(pinId);
+};
+
+window.selectReaction = function(pinId, btn) {
+  const picker = document.getElementById('reaction-picker-'+pinId);
+  picker?.querySelectorAll('.reaction-option').forEach(b=>b.classList.remove('selected'));
+  if (btn) btn.classList.add('selected');
+};
+
+function escHtml(s) {
+  return (s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+window.deletePin = function(pinId) {
+  pins = pins.filter(p=>p.id!==pinId);
+  const m = pinMarkers[pinId];
+  if (m) { map.removeLayer(m); delete pinMarkers[pinId]; }
+  savePins();
+  renderList();
+  updatePinCount();
+};
+
+function renderAllPinMarkers() {
+  Object.values(pinMarkers).forEach(m=>map.removeLayer(m));
+  pinMarkers = {};
+  pins.forEach(addPinMarker);
+}
+
+function updatePinCount() {
+  document.getElementById('cPins').textContent = pins.length;
+}
+
+// ===== ELEVATION PROFILE =====
+function drawProfile(highlightKm) {
+  const canvas = document.getElementById('profileChart');
+  const dpr = window.devicePixelRatio || 1;
+  const cssW = canvas.clientWidth, cssH = canvas.clientHeight;
+  canvas.width = cssW*dpr; canvas.height = cssH*dpr;
+  const ctx = canvas.getContext('2d'); ctx.scale(dpr,dpr);
+  const profile = ROUTE_DATA.profile;
+  const pad = {left:38, right:12, top:8, bottom:22};
+  const w = cssW-pad.left-pad.right, h = cssH-pad.top-pad.bottom;
+  const eleMin = Math.floor(ROUTE_DATA.eleMin), eleMax = Math.ceil(ROUTE_DATA.eleMax);
+  const eleRange = Math.max(1, eleMax-eleMin);
+  const xK = km => pad.left+(km/TOTAL_KM)*w;
+  const yE = ele => pad.top+h-((ele-eleMin)/eleRange)*h;
+  // Grid
+  ctx.strokeStyle='#eee'; ctx.lineWidth=1;
+  ctx.fillStyle='#999'; ctx.font='10px -apple-system,sans-serif'; ctx.textAlign='right'; ctx.textBaseline='middle';
+  for (let e=Math.ceil(eleMin/10)*10; e<=eleMax; e+=10) { const y=yE(e); ctx.beginPath(); ctx.moveTo(pad.left,y); ctx.lineTo(pad.left+w,y); ctx.stroke(); ctx.fillText(e+'m',pad.left-4,y); }
+  ctx.textAlign='center'; ctx.textBaseline='top';
+  for (let km=0; km<=40; km+=5) { const x=xK(km); ctx.beginPath(); ctx.strokeStyle='#eee'; ctx.moveTo(x,pad.top); ctx.lineTo(x,pad.top+h); ctx.stroke(); ctx.fillStyle='#999'; ctx.fillText(km+'k',x,pad.top+h+4); }
+  ctx.fillStyle='#999'; ctx.fillText('42',xK(TOTAL_KM),pad.top+h+4);
+  // Fill
+  const grad=ctx.createLinearGradient(0,pad.top,0,pad.top+h);
+  grad.addColorStop(0,'rgba(230,57,70,0.3)'); grad.addColorStop(1,'rgba(230,57,70,0.02)');
+  ctx.fillStyle=grad; ctx.beginPath();
+  ctx.moveTo(xK(profile[0].km), yE(eleMin));
+  profile.forEach(p=>ctx.lineTo(xK(p.km),yE(p.ele)));
+  ctx.lineTo(xK(profile[profile.length-1].km),yE(eleMin)); ctx.closePath(); ctx.fill();
+  // Line
+  ctx.strokeStyle='#e63946'; ctx.lineWidth=1.8; ctx.lineJoin='round'; ctx.beginPath();
+  profile.forEach((p,i)=>{ if(i===0) ctx.moveTo(xK(p.km),yE(p.ele)); else ctx.lineTo(xK(p.km),yE(p.ele)); }); ctx.stroke();
+  // Station ticks
+  ROUTE_DATA.hydration.forEach(s=>{ const x=xK(s.km); ctx.strokeStyle='rgba(29,111,184,0.35)'; ctx.lineWidth=1; ctx.beginPath(); ctx.moveTo(x,pad.top+h-5); ctx.lineTo(x,pad.top+h); ctx.stroke(); });
+  ROUTE_DATA.energy.forEach(s=>{ const x=xK(s.km); ctx.strokeStyle='rgba(230,57,70,0.55)'; ctx.lineWidth=1.2; ctx.beginPath(); ctx.moveTo(x,pad.top); ctx.lineTo(x,pad.top+7); ctx.stroke(); });
+  // Highlight
+  if (highlightKm !== null && highlightKm !== undefined) {
+    let ele=eleMin;
+    for (let i=0; i<profile.length-1; i++) {
+      if (profile[i].km<=highlightKm && profile[i+1].km>=highlightKm) {
+        const t=(highlightKm-profile[i].km)/(profile[i+1].km-profile[i].km);
+        ele=profile[i].ele+t*(profile[i+1].ele-profile[i].ele); break;
+      }
+    }
+    const x=xK(highlightKm), y=yE(ele);
+    ctx.strokeStyle='#1a1a1a'; ctx.lineWidth=1; ctx.setLineDash([3,3]);
+    ctx.beginPath(); ctx.moveTo(x,pad.top); ctx.lineTo(x,pad.top+h); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle='#fff'; ctx.strokeStyle='#e63946'; ctx.lineWidth=2.5;
+    ctx.beginPath(); ctx.arc(x,y,5,0,2*Math.PI); ctx.fill(); ctx.stroke();
+  }
+}
+const profileCanvas = document.getElementById('profileChart');
+profileCanvas.addEventListener('mousemove', e => {
+  const rect = profileCanvas.getBoundingClientRect();
+  const x = e.clientX-rect.left;
+  const pad = {left:38, right:12};
+  const w = profileCanvas.clientWidth-pad.left-pad.right;
+  if (x<pad.left||x>pad.left+w) { hideHover(); return; }
+  const km = ((x-pad.left)/w)*TOTAL_KM;
+  let lo=0, hi=route.length-1;
+  while(lo<hi){const mid=(lo+hi)>>1; if(route[mid][3]<km)lo=mid+1; else hi=mid;}
+  const pt=route[lo];
+  hoverCursor.setLatLng([pt[0],pt[1]]); if(!map.hasLayer(hoverCursor)) hoverCursor.addTo(map);
+  document.getElementById('htDist').textContent=pt[3].toFixed(2).replace('.',',')+' km';
+  document.getElementById('htRem').textContent=Math.max(0,TOTAL_KM-pt[3]).toFixed(2).replace('.',',')+' km';
+  document.getElementById('htEle').textContent=pt[2].toFixed(1).replace('.',',')+' m';
+  document.getElementById('htTime').textContent=clockAtKm(pt[3])+' · +'+secToHMS(timeAtKm(pt[3]));
+  const wrect=mapWrap.getBoundingClientRect();
+  tooltip.style.left=(e.clientX-wrect.left)+'px'; tooltip.style.top=(e.clientY-wrect.top)+'px'; tooltip.style.display='block';
+  drawProfile(km);
+});
+profileCanvas.addEventListener('mouseleave', hideHover);
+window.addEventListener('resize', ()=>drawProfile(null));
+
+// ===== LIST RENDER =====
+const listEl = document.getElementById('list');
+let currentFilter = 'all';
+
+function renderList() {
+  listEl.innerHTML = '';
+  if (currentFilter === 'pins') {
+    renderPinList();
+    return;
+  }
+  const filtered = allStations.filter(s => currentFilter==='all' || s.type===currentFilter);
+  document.getElementById('cAll').textContent = filtered.length;
+  filtered.forEach(s => {
+    const row = document.createElement('div');
+    row.className = 'station';
+    const iconCls = s.type==='energy' ? 'energy' : (s.sportdrink ? 'hydration-sport' : 'hydration');
+    const sym = s.type==='energy' ? '⚡' : '💧';
+    const name = s.type==='energy' ? 'Energi · '+s.name : 'Vätska #'+s.number+' · '+s.name;
+    const desc = s.type==='energy' ? s.item : (s.sportdrink ? 'Vatten + sportdryck <span class="sport-tag">Enervit</span>' : 'Endast vatten');
+    row.innerHTML = '<div class="km-badge"><div class="km">'+s.km.toString().replace('.',',')+'</div><div class="km-unit">km</div><div class="km-time">'+clockAtKm(s.km)+'</div></div>'+
+      '<div class="icon-wrap '+iconCls+'">'+sym+'</div>'+
+      '<div class="info"><div class="name">'+name+'</div><div class="desc">'+desc+'</div></div>';
+    row.addEventListener('click', ()=>{
+      stationMarkers[s.idx].setPopupContent(buildStationPopup(s));
+      map.setView([s.lat,s.lon],16,{animate:true});
+      stationMarkers[s.idx].openPopup();
+      document.querySelectorAll('.station').forEach(r=>r.classList.remove('active'));
+      row.classList.add('active');
+    });
+    listEl.appendChild(row);
+  });
+}
+
+function renderPinList() {
+  if (pins.length === 0) {
+    listEl.innerHTML = '<div class="pins-empty"><div class="big-icon">📍</div><p>Inga pins ännu.<br>Klicka på <strong>Lägg till pin</strong> på kartan för att markera en plats och lämna en kommentar.</p></div>';
+    return;
+  }
+  const sorted = [...pins].sort((a,b)=>b.created-a.created);
+  sorted.forEach(pin => {
+    const row = document.createElement('div');
+    row.className = 'pin-list-item';
+    const replyCount = (pin.replies||[]).length;
+    row.innerHTML = '<div class="pin-list-header">'+
+      '<div class="pin-icon-wrap">📍</div>'+
+      '<div class="pin-meta">'+
+        '<div class="pin-title-row"><span class="pin-title">'+escHtml(pin.title)+'</span>'+
+        '<button class="pin-delete-btn" onclick="event.stopPropagation();deletePin(''+pin.id+'')" title="Radera pin">✕</button></div>'+
+        '<div class="pin-author">'+escHtml(pin.author)+'</div>'+
+        (pin.comment?'<div class="pin-comment">'+escHtml(pin.comment)+'</div>':'')+
+        (replyCount?'<div class="pin-replies-count">💬 '+replyCount+' kommentar'+(replyCount>1?'er':'')+'</div>':'<div class="pin-replies-count" style="color:#bbb">Inga kommentarer ännu</div>')+
+      '</div>'+
+    '</div>';
+    row.addEventListener('click', ()=>{
+      const m = pinMarkers[pin.id];
+      if (m) { map.setView([pin.lat,pin.lon],16,{animate:true}); setTimeout(()=>m.openPopup(),400); }
+      document.querySelectorAll('.pin-list-item').forEach(r=>r.classList.remove('active'));
+      row.classList.add('active');
+    });
+    listEl.appendChild(row);
+  });
+}
+
+// ===== TABS =====
+document.querySelectorAll('.tab').forEach(tab => {
+  tab.addEventListener('click', ()=>{
+    document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+    tab.classList.add('active');
+    currentFilter = tab.dataset.filter;
+    renderList();
+  });
+});
+
+// ===== PACE INPUTS =====
+function updatePace() {
+  document.getElementById('paceDerived').innerHTML='<strong>'+paceStr()+'</strong> /km';
+  allStations.forEach(s=>stationMarkers[s.idx].setPopupContent(buildStationPopup(s)));
+  renderList();
+}
+document.getElementById('paceH').addEventListener('input', e=>{
+  targetSec = Math.max(2,Math.min(7,parseInt(e.target.value)||4))*3600 + (parseInt(document.getElementById('paceM').value)||0)*60; updatePace();
+});
+document.getElementById('paceM').addEventListener('input', e=>{
+  targetSec = (parseInt(document.getElementById('paceH').value)||4)*3600 + Math.max(0,Math.min(59,parseInt(e.target.value)||0))*60; updatePace();
+});
+document.getElementById('startTime').addEventListener('input', e=>{ startTimeStr=e.target.value; updatePace(); });
+
+// ===== SHARE =====
+document.getElementById('shareBtn').addEventListener('click', ()=>{
+  const url = getShareURL();
+  navigator.clipboard.writeText(url).then(()=>{
+    const btn = document.getElementById('shareBtn');
+    btn.textContent = '✓ Kopierad!';
+    btn.classList.add('copied');
+    setTimeout(()=>{ btn.textContent='📤 Kopiera delningslänk'; btn.classList.remove('copied'); }, 2500);
+  });
+});
+
+document.getElementById('clearPinsBtn').addEventListener('click', ()=>{
+  if (!pins.length) return;
+  if (confirm('Radera alla ' + pins.length + ' pins?')) {
+    pins = []; pinIdCounter = 1; replyIdCounter = 1;
+    savePins();
+    renderAllPinMarkers();
+    renderList();
+    updatePinCount();
+  }
+});
+
+// ===== INIT =====
+loadFromURL() || loadPins();
+renderAllPinMarkers();
+renderList();
+updatePinCount();
+updatePace();
+setTimeout(()=>drawProfile(null), 120);
+</script>
+</body>
+</html>
